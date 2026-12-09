@@ -156,7 +156,7 @@
     pasangShell: function () {
       var b = Sesi.boot, ph = b.perumahan || {}, me = b.me, pengurus = ['superadmin', 'admin', 'bendahara', 'sekretaris'].indexOf(me.peran) >= 0;
       akarApp().innerHTML = '<div class="shell">' +
-        '<aside class="sidebar" aria-label="Navigasi utama"><a class="logo" href="#/' + b.beranda + '"><span class="logo-tanda">' + (ph.logo_url ? '<img alt="" src="' + esc(ph.logo_url) + '">' : ikon('logo')) + '</span><span>' + NAMA_APP + '</span></a>' +
+        '<aside class="sidebar" aria-label="Navigasi utama"><a class="logo" href="#/' + b.beranda + '"><span class="logo-tanda">' + (ph.logo_url ? K.logo(ph.logo_url) : ikon('logo')) + '</span><span>' + NAMA_APP + '</span></a>' +
         '<div class="menu-grup">Menu</div><nav class="menu" id="menu-utama"></nav><div class="menu-grup">Umum</div><nav class="menu" id="menu-umum"></nav>' +
         '<div class="promo" id="promo"><span class="ikon-kotak" style="background:rgba(255,255,255,.12);color:#fff;width:40px;height:40px">' + ikon('phone') + '</span><h4>Pasang ' + NAMA_APP + ' di HP</h4><p>Kelola iuran &amp; info warga lebih cepat dari layar utama.</p><button class="btn kecil" type="button" data-pasang>Pasang</button></div></aside>' +
         '<div class="utama"><div class="panel">' + (MODE_DEMO ? '<div class="pita-demo">' + ikon('info', 'k') + '<span>Mode demo — data contoh tersimpan di peramban ini.</span><button type="button" id="reset-demo">Atur ulang data demo</button></div>' : '') +

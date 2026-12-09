@@ -452,7 +452,7 @@ CC.aksi('set.perumahanSimpan', ['superadmin', 'admin'], function (ctx, p) {
   ['nama', 'alamat', 'kota', 'rt_rw', 'rekening_bank', 'no_rekening', 'atas_nama'].forEach(function (k) { if (p[k] !== undefined) patch[k] = U.str(p[k]); });
   if (p.jatuh_tempo_hari !== undefined) patch.jatuh_tempo_hari = Math.min(28, Math.max(1, U.num(p.jatuh_tempo_hari) || 10));
   if (p.target_kepatuhan !== undefined) patch.target_kepatuhan = Math.min(100, Math.max(1, U.num(p.target_kepatuhan) || 90));
-  if (p.logo && p.logo.dataUrl) patch.logo_url = CC.env.simpanBerkas(p.logo, hid, ['Dokumen Resmi'], { publik: true }).url;
+  if (p.logo && p.logo.dataUrl) { var bl = CC.env.simpanBerkas(p.logo, hid, ['Dokumen Resmi'], { publik: true }); patch.logo_url = bl.thumb || bl.url; }   // thumb = alamat gambar; url Drive /view adalah halaman, tidak tampil di <img>
   if (p.hapusLogo) patch.logo_url = '';
   db_().update('Perumahan', hid, patch);
   CC.audit(ctx, 'UBAH_PROFIL', 'Perumahan', hid, lama, patch);

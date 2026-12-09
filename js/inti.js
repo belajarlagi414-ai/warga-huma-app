@@ -330,7 +330,20 @@
   }
 
   /* ---------------- Komponen ---------------- */
+  /* Gambar dari Google Drive: tautan /file/d/ID/view adalah HALAMAN, bukan gambar.
+     Ubah ke alamat gambar langsung (thumbnail), cadangan lh3, lalu ikon bawaan bila tetap gagal. */
+  function urlGambar(u) {
+    u = String(u || '');
+    var m = /drive\.google\.com\/(?:file\/d\/|thumbnail\?id=|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/.exec(u) || /googleusercontent\.com\/d\/([\w-]{20,})/.exec(u);
+    return m ? { utama: 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w400', cadangan: 'https://lh3.googleusercontent.com/d/' + m[1] + '=w400' } : { utama: u, cadangan: '' };
+  }
+  document.addEventListener('error', function (e) {
+    var t = e.target; if (!t || t.tagName !== 'IMG' || !t.hasAttribute('data-logo')) return;
+    var c = t.getAttribute('data-cadangan'); if (c) { t.removeAttribute('data-cadangan'); t.src = c; return; }
+    var s = document.createElement('span'); s.innerHTML = ikon('logo'); if (s.firstChild) t.replaceWith(s.firstChild); else t.remove();
+  }, true);
   var K = {
+    logo: function (u, gaya) { var g = urlGambar(u); return '<img alt="Logo" data-logo referrerpolicy="no-referrer" src="' + esc(g.utama) + '"' + (g.cadangan ? ' data-cadangan="' + esc(g.cadangan) + '"' : '') + (gaya ? ' style="' + gaya + '"' : '') + '>'; },
     chip: function (s, teks) {
       var m = { Lunas: 'lunas', Disetujui: 'lunas', Terverifikasi: 'lunas', Terkirim: 'lunas', Selesai: 'lunas', Aktif: 'lunas', Publik: 'lunas',
         Menunggu: 'menunggu', 'Menunggu Verifikasi': 'menunggu', Proses: 'menunggu', Antre: 'menunggu', Sewa: 'info', Disewakan: 'info', Penyewa: 'info', Undangan: 'info', Pengurus: 'garis',
