@@ -296,7 +296,8 @@
       return new Promise(function (ok) {
         var d = UI.dialog({ judul: judul, ukuran: 'sempit', isi: '<p class="redup" style="font-size:14.5px">' + pesan + '</p>' + (o.alasan ? '<form><div class="isian" style="margin-top:16px"><label for="alasan-k">' + esc(o.alasan) + '</label><textarea id="alasan-k" name="alasan" required placeholder="' + esc(o.placeholder || '') + '"></textarea><span class="galat">Wajib diisi</span></div></form>' : ''),
           kaki: '<button class="btn" type="button" data-aksi="batal">Batal</button><button class="btn ' + (o.bahaya ? 'bahaya isi' : 'utama') + '" type="button" data-aksi="ya">' + esc(o.ya || 'Ya, lanjutkan') + '</button>',
-          aksi: { batal: function (t, d) { d.tutup(); ok(false); }, ya: function (t, d) { if (o.alasan) { var v = $('#alasan-k', d.el).value.trim(); if (!v) { $('#alasan-k', d.el).closest('.isian').classList.add('salah'); return; } d.tutup(); ok(v); } else { d.tutup(); ok(true); } } },
+          /* tutup(nilai) — bukan tutup() — agar saatTutup tidak lebih dulu menjawab "tidak" (dulu setiap konfirmasi selalu batal) */
+          aksi: { batal: function (t, d) { d.tutup(false); ok(false); }, ya: function (t, d) { if (o.alasan) { var v = $('#alasan-k', d.el).value.trim(); if (!v) { $('#alasan-k', d.el).closest('.isian').classList.add('salah'); return; } d.tutup(v); ok(v); } else { d.tutup(true); ok(true); } } },
           saatTutup: function (v) { if (v === undefined) ok(false); } });
       });
     },

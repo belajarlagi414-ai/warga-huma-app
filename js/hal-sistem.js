@@ -3,7 +3,13 @@
 (function (G) {
   'use strict';
   var sa = function () { return Sesi.peran() === 'superadmin'; };
+  /* Super Admin tanpa perumahan aktif (database baru): bagian yang butuh perumahan disembunyikan,
+     halaman langsung membuka Daftar Perumahan agar perumahan pertama bisa dibuat. */
+  var tanpaPerumahan = function () { return sa() && !(Sesi.boot && Sesi.boot.perumahan); };
+  var awal = function () { return tanpaPerumahan() ? 'tenant' : 'profil'; };
+  function pilihBagian(b) { return bagian().some(function (x) { return x.id === b; }) ? b : awal(); }
   function bagian() {
+    if (tanpaPerumahan()) return [{ id: 'tenant', label: 'Daftar Perumahan', ikon: 'grid' }, { id: 'integrasi', label: 'Integrasi & Rahasia', ikon: 'key' }];
     var b = [{ id: 'profil', label: 'Profil Perumahan', ikon: 'building' }, { id: 'pengguna', label: 'Pengguna & Peran', ikon: 'users' }, { id: 'template', label: 'Template WhatsApp', ikon: 'chat' }, { id: 'audit', label: 'Audit Log', ikon: 'history' }];
     if (sa()) b.push({ id: 'integrasi', label: 'Integrasi & Rahasia', ikon: 'key' }, { id: 'tenant', label: 'Daftar Perumahan', ikon: 'grid' });
     return b;
@@ -12,10 +18,9 @@
   Router.daftar('pengaturan', {
     judul: 'Pengaturan', kerangka: 'kartu',
     izin: function () { return Sesi.boleh(['admin', 'superadmin']); },
-    muat: function (q, st) { return muatBagian(q.b || (st && st.b) || 'profil'); },
+    muat: function (q, st) { return muatBagian(pilihBagian(q.b || (st && st.b) || awal())); },
     render: function (ctx) {
-      var st = ctx.st, b = st.b = ctx.q.b || st.b || 'profil';
-      if (!bagian().some(function (x) { return x.id === b; })) b = st.b = 'profil';
+      var st = ctx.st, b = st.b = pilihBagian(ctx.q.b || st.b || awal());
       return Promise.all(muatBagian(b).map(function (x) { return Q(x[0], x[1]); })).then(function (h) {
         if (ctx.basi()) return;
         ctx.el.innerHTML = K.kepala('Pengaturan', 'Konfigurasi profil perumahan, hak akses, template WA' + (sa() ? ', integrasi, dan multi-tenant.' : '.')) +

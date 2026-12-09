@@ -198,30 +198,41 @@
     },
     pasangPerilaku: function () {
       var rd = $('#reset-demo'); if (rd) rd.onclick = function () { UI.konfirmasi('Atur ulang data demo?', 'Semua perubahan di mode demo akan dihapus dan data contoh dibuat ulang.', { ya: 'Atur ulang', bahaya: true }).then(function (y) { if (y) { DemoServer.reset(); Sesi.hapus(); location.reload(); } }); };
-      document.addEventListener('click', function (e) {
-        var k = e.target.closest('[data-keluar]'); if (k) { e.preventDefault(); App.keluar(); return; }
-        if (e.target.closest('[data-pasang]')) { App.pasangPwa(); return; }
-        if (e.target.closest('[data-menu-hp]')) { App.menuHp(); }
-      });
+      /* Pendengar tingkat dokumen cukup dipasang SEKALI. pasangShell dipanggil ulang setiap kali
+         perumahan dibuat/diganti/disimpan; tanpa penjaga ini klik "Keluar" memunculkan konfirmasi bertumpuk. */
+      if (!App._dokumenSiap) {
+        App._dokumenSiap = true;
+        document.addEventListener('click', function (e) {
+          var k = e.target.closest('[data-keluar]'); if (k) { e.preventDefault(); App.keluar(); return; }
+          if (e.target.closest('[data-pasang]')) { App.pasangPwa(); return; }
+          if (e.target.closest('[data-menu-hp]')) { App.menuHp(); }
+        });
+        /* prefetch niat: kursor/jari mendekati menu */
+        var niat = {};
+        ['mouseover', 'touchstart', 'focusin'].forEach(function (ev) {
+          document.addEventListener(ev, function (e) {
+            var a = e.target.closest && e.target.closest('a[href^="#/"]'); if (!a) return;
+            var h = a.getAttribute('href').slice(2), id = h.split(/[?\/]/)[0], d = Halaman[id], q = {};
+            (h.split('?')[1] || '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) q[p[0]] = decodeURIComponent(p[1] || ''); });
+            if (!d || !d.muat || Date.now() - (niat[h] || 0) < 30000) return;
+            niat[h] = Date.now(); Data.prefetch(d.muat(q, HST[id] || {}), true);
+          }, { passive: true });
+        });
+      }
       $('#lonceng').onclick = $('#lonceng-hp').onclick = App.dialogNotif;
       $('#profil').onclick = $('#profil-hp').onclick = App.menuProfil;
       var pt = $('#pilih-tenant'); if (pt) pt.onchange = function () { Sesi.gantiTenant(pt.value).then(function () { App.pasangShell(); Router.tampilkan(); UI.toast('Beralih ke ' + Sesi.boot.perumahan.nama); }, UI.galat); };
-      /* prefetch niat: kursor/jari mendekati menu */
-      var niat = {};
-      ['mouseover', 'touchstart', 'focusin'].forEach(function (ev) {
-        document.addEventListener(ev, function (e) {
-          var a = e.target.closest && e.target.closest('a[href^="#/"]'); if (!a) return;
-          var h = a.getAttribute('href').slice(2), id = h.split(/[?\/]/)[0], d = Halaman[id], q = {};
-          (h.split('?')[1] || '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) q[p[0]] = decodeURIComponent(p[1] || ''); });
-          if (!d || !d.muat || Date.now() - (niat[h] || 0) < 30000) return;
-          niat[h] = Date.now(); Data.prefetch(d.muat(q, HST[id] || {}), true);
-        }, { passive: true });
-      });
       var cari = $('#cari'); if (cari) App.pasangCari(cari);
     },
     pasangCari: function (w) {
       var inp = $('input', w), hasil = $('.hasil-cari', w), fokus = -1;
-      document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); inp.focus(); inp.select(); } });
+      /* Ctrl+K & klik-di-luar dipasang sekali; selalu memakai kotak cari yang sedang tampil. */
+      App._cari = { w: w, inp: inp, hasil: hasil };
+      if (!App._cariSiap) {
+        App._cariSiap = true;
+        document.addEventListener('keydown', function (e) { var c = App._cari; if (!c || !document.body.contains(c.inp)) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); c.inp.focus(); c.inp.select(); } });
+        document.addEventListener('click', function (e) { var c = App._cari; if (!c || !document.body.contains(c.w)) return; if (!c.w.contains(e.target) || e.target.closest('.hasil-cari a')) { c.hasil.hidden = true; if (e.target.closest('.hasil-cari a')) c.inp.value = ''; } });
+      }
       w.onclick = function () { inp.focus(); };
       var jalankan = debounce(function () {
         var q = inp.value.trim(); if (q.length < 2) { hasil.hidden = true; return; }
@@ -241,7 +252,6 @@
         if (e.key === 'Enter' && fokus >= 0) { l[fokus].click(); }
         if (e.key === 'Escape') { hasil.hidden = true; inp.blur(); }
       });
-      document.addEventListener('click', function (e) { if (!w.contains(e.target) || e.target.closest('.hasil-cari a')) { hasil.hidden = true; if (e.target.closest('.hasil-cari a')) inp.value = ''; } });
     },
     dialogNotif: function () {
       var l = (Sesi.boot && Sesi.boot.notif) || [];
