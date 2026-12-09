@@ -102,9 +102,9 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
   function cekPeranBlast(ctx, p) { if (ctx.u.peran === 'bendahara' && p.sasaran !== 'penunggak') throw CC.galat('FORBIDDEN', 'Bendahara hanya dapat mengirim blast penagihan (penunggak).'); }
   CC.aksi('wa.pratinjau', ['admin', 'sekretaris', 'bendahara'], function (ctx, p) {
     var hid = CC.perluHid(ctx); cekPeranBlast(ctx, p);
-    var d = penerimaBlast(hid, p), optout = d.filter(function (x) { return U.ya(x.w.opt_out_wa); }).length, ph = CC.perumahan(hid);
+    var d = penerimaBlast(hid, p), ph = CC.perumahan(hid);
     var contoh = d[0] ? CC.isiTemplate(U.str(p.pesan), Object.assign({ perumahan: ph.nama, link: CC.tautan('') }, d[0].vars)) : '';
-    return { jumlah: d.length - optout, optout: optout, contoh: contoh };
+    return { jumlah: d.length, optout: 0, contoh: contoh };
   });
   CC.aksi('wa.blast', ['admin', 'sekretaris', 'bendahara'], function (ctx, p) {
     var hid = CC.perluHid(ctx); cekPeranBlast(ctx, p);

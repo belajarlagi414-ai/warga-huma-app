@@ -218,10 +218,10 @@ CC.template = function (hid, kejadian) {
   return (t && t.isi_template) || CC.TEMPLATE_DEFAULT[kejadian] || '';
 };
 CC.tautan = function (jalur) { var b = String(CC.env.appUrl ? CC.env.appUrl() : '').replace(/\/+$/, ''); return b ? b + '/#/' + (jalur || '') : ''; };
-/* tujuan: {no, email, nama, opt_out}; o: {jenis:'Notif'|'Blast', prioritas, ref, hormatiOptOut} */
+/* tujuan: {no, email, nama}; o: {jenis:'Notif'|'Blast', prioritas, ref}
+   Opt-out DIHAPUS (v1.0.2): semua warga wajib menerima pengumuman & blast; kolom opt_out_wa diabaikan. */
 CC.barisWA = function (hid, tujuan, pesan, o) {
   o = o || {};
-  if (o.hormatiOptOut && U.ya(tujuan.opt_out)) return null;
   var no = U.hp62(tujuan.no), ke = U.hpValid(no) ? no : (U.emailValid(tujuan.email) ? 'email:' + String(tujuan.email).trim().toLowerCase() : '');
   if (!ke || !pesan) return null;
   var jenis = o.jenis || 'Notif';

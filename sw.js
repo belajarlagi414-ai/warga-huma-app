@@ -2,7 +2,7 @@
    Aset statis: cache-dulu + segarkan di latar · Navigasi: jaringan-dulu, cadangan offline
    API Google Apps Script TIDAK PERNAH di-cache (data selalu dari server).
    Naikkan VERSI setiap rilis (otomatis oleh tools/build.js). */
-const VERSI = '1.0.1';
+const VERSI = '1.0.2';
 const CACHE = 'wargahub-' + VERSI;
 const ASET = ['./', './index.html', './manifest.json', './css/style.css?v=' + VERSI,
   './js/config.js?v=' + VERSI, './js/ikon.js?v=' + VERSI, './js/ekspor.js?v=' + VERSI, './js/inti.js?v=' + VERSI,

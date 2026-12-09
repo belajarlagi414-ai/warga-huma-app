@@ -59,7 +59,7 @@
       { label: 'Nama', nilai: function (w) { return '<button class="baris" data-aksi="rumah" data-id="' + esc(w.rumah_id) + '" style="border:0;background:none;padding:0;text-align:left">' + K.avatar(w.nama) + '<span><b>' + esc(w.nama) + '</b><br><small class="redup">' + esc(w.hubungan_keluarga) + '</small></span></button>'; }, ekspor: function (w) { return w.nama; }, bobot: 2 },
       { label: 'Rumah', nilai: function (w) { return '<b>' + esc(w.rumah) + '</b>'; }, ekspor: function (w) { return w.rumah; } },
       { label: 'Status', nilai: function (w) { return K.chip(w.tipe); }, ekspor: function (w) { return w.tipe; } },
-      { label: 'WhatsApp', nilai: function (w) { return w.no_wa ? '<span class="angka">' + esc(w.no_wa) + '</span>' + (w.opt_out_wa ? ' <span class="chip garis">opt-out</span>' : '') : '<span class="redup">—</span>'; }, ekspor: function (w) { return w.no_wa; }, hp: 'sembunyi' },
+      { label: 'WhatsApp', nilai: function (w) { return w.no_wa ? '<span class="angka">' + esc(w.no_wa) + '</span>' : '<span class="redup">—</span>'; }, ekspor: function (w) { return w.no_wa; }, hp: 'sembunyi' },
       { label: 'Akun', nilai: function (w) { return w.punya_akun ? '<span class="chip ok">Aktif</span>' : '<span class="redup kecil">—</span>'; }, ekspor: function (w) { return w.punya_akun ? 'Ya' : 'Tidak'; }, hp: 'sembunyi' },
       { label: 'Hubungan', ekspor: function (w) { return w.hubungan_keluarga; }, nilai: null }
     ];
@@ -130,7 +130,6 @@
         K.isian({ nama: 'email', label: 'Email', nilai: w.email, jenis: 'email' }) +
         K.isian({ nama: 'nik_kk', label: 'NIK / No. KK', nilai: w.nik_kk && w.nik_kk.indexOf('•') < 0 ? w.nik_kk : '', placeholder: '16 digit (opsional)', attr: 'inputmode="numeric" maxlength="16"' }) +
         K.isian({ nama: 'kontak_darurat', label: 'Kontak darurat', nilai: w.kontak_darurat, placeholder: 'Nama & nomor' }) +
-        '<div class="penuh">' + K.cek('opt_out_wa', 'Tidak menerima blast/pengumuman WhatsApp (opt-out)', w.opt_out_wa) + '</div>' +
         (admin && baru ? '<div class="penuh">' + K.cek('buat_akun', 'Buatkan akun login untuk warga ini', false) + '</div><div class="penuh" data-sandi hidden>' + K.isian({ nama: 'sandi', label: 'Sandi awal (min. 8 karakter)', jenis: 'text', bantu: 'Berikan sandi ini kepada warga dan minta segera diganti.' }) + '</div>' : '') +
         '</div><div class="dialog-kaki"><button class="btn utama" type="submit">Simpan</button></div></form>',
       kirim: function (v) { v.warga_id = w.warga_id || ''; v.rumah_id = w.rumah_id; return T('warga.simpan', v).then(function () { UI.toast('Data warga disimpan.'); Router.muatUlang(); }); } });
