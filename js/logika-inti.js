@@ -29,7 +29,7 @@ CC.TABEL = {
   Dokumen: ['dokumen_id', 'housing_id', 'judul', 'kategori', 'url_berkas', 'berkas_id', 'tipe', 'ukuran', 'akses', 'diunggah_oleh', 'tanggal'],
   Pengumuman: ['id', 'housing_id', 'judul', 'isi', 'kategori', 'mulai', 'berlaku_sampai', 'disematkan', 'target', 'target_blok', 'kirim_wa', 'jumlah_wa', 'dibuat_oleh', 'dibuat_pada'],
   Agenda: ['agenda_id', 'housing_id', 'judul', 'tanggal', 'jam_mulai', 'jam_selesai', 'lokasi', 'keterangan', 'label'],
-  Laporan: ['tiket_id', 'housing_id', 'pelapor_warga_id', 'rumah_id', 'judul', 'kategori', 'deskripsi', 'url_foto', 'lokasi', 'status', 'ditangani_oleh', 'catatan', 'dibuat_pada', 'diperbarui_pada'],
+  Laporan: ['tiket_id', 'housing_id', 'pelapor_warga_id', 'rumah_id', 'judul', 'kategori', 'deskripsi', 'url_foto', 'lokasi', 'status', 'ditangani_oleh', 'catatan', 'dibuat_pada', 'diperbarui_pada', 'url_foto_tindak'],
   Polling: ['polling_id', 'housing_id', 'pertanyaan', 'opsi', 'mulai', 'selesai', 'satu_suara_per', 'dibuat_oleh', 'dibuat_pada'],
   SuaraPolling: ['id', 'housing_id', 'polling_id', 'rumah_id', 'warga_id', 'pilihan', 'waktu'],
   AntreanWA: ['id', 'housing_id', 'no_tujuan', 'nama', 'pesan', 'jenis', 'prioritas', 'status', 'percobaan', 'dijadwalkan', 'terkirim_pada', 'respons', 'ref_id', 'dibuat_pada'],
@@ -585,8 +585,8 @@ CC.aksi('berkas.ambil', SEMUA_, function (ctx, p) {
   } else if (ref === 'kas') {
     if (PENGURUS_.indexOf(per) < 0) throw CC.galat('FORBIDDEN', 'Nota hanya untuk pengurus.');
     row = CC.milik('BukuKas', p.id, hid); url = row.url_nota;
-  } else if (ref === 'tiket') {
-    row = CC.milik('Laporan', p.id, hid); url = row.url_foto;
+  } else if (ref === 'tiket' || ref === 'tiket-tindak') {
+    row = CC.milik('Laporan', p.id, hid); url = ref === 'tiket' ? row.url_foto : row.url_foto_tindak;
     if (per === 'warga') { var w2 = CC.wargaSaya(ctx, true); if (row.pelapor_warga_id !== w2.w.warga_id) throw CC.galat('FORBIDDEN', 'Bukan laporan Anda.'); }
   } else throw CC.galat('VALIDATION', 'Jenis berkas tidak dikenal.');
   if (!url) throw CC.galat('NOT_FOUND', 'Berkas tidak tersedia.');

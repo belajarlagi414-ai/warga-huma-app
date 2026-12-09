@@ -275,7 +275,7 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
     var ringkas = { Open: 0, Proses: 0, Selesai: 0 }; semua.forEach(function (x) { ringkas[x.status] = (ringkas[x.status] || 0) + 1; });
     var rows = semua.filter(function (x) { return (!p.status || x.status === p.status) && (!p.kategori || x.kategori === p.kategori); })
       .sort(function (a, b) { return String(b.dibuat_pada).localeCompare(String(a.dibuat_pada)); })
-      .map(function (x) { var w = wg[x.pelapor_warga_id]; return { tiket_id: x.tiket_id, kode: '#' + x.tiket_id.slice(-6), judul: x.judul, kategori: x.kategori, deskripsi: x.deskripsi, lokasi: x.lokasi, status: x.status, pelapor: w ? w.nama : x.pelapor_warga_id ? '-' : 'Pengurus', rumah: CC.labelRumah(rm[x.rumah_id]), ada_foto: !!x.url_foto, ditangani_oleh: x.ditangani_oleh, catatan: x.catatan, dibuat_pada: x.dibuat_pada, diperbarui_pada: x.diperbarui_pada }; });
+      .map(function (x) { var w = wg[x.pelapor_warga_id]; return { tiket_id: x.tiket_id, kode: '#' + x.tiket_id.slice(-6), judul: x.judul, kategori: x.kategori, deskripsi: x.deskripsi, lokasi: x.lokasi, status: x.status, pelapor: w ? w.nama : x.pelapor_warga_id ? '-' : 'Pengurus', rumah: CC.labelRumah(rm[x.rumah_id]), ada_foto: !!x.url_foto, ada_foto_tindak: !!x.url_foto_tindak, ditangani_oleh: x.ditangani_oleh, catatan: x.catatan, dibuat_pada: x.dibuat_pada, diperbarui_pada: x.diperbarui_pada }; });
     return { rows: rows, ringkas: ringkas };
   });
   CC.aksi('tiket.simpan', ['warga', 'admin', 'sekretaris', 'petugas'], function (ctx, p) {
@@ -286,17 +286,27 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
       if (!/^data:image\//.test(p.foto.dataUrl)) throw CC.galat('VALIDATION', 'Foto harus berupa gambar.', { foto: 'Gambar' });
       foto = CC.env.simpanBerkas(p.foto, hid, ['Foto Laporan'], { nama: id }).ref;
     }
-    db().insert('Laporan', [{ tiket_id: id, housing_id: hid, pelapor_warga_id: ws.w ? ws.w.warga_id : '', rumah_id: ws.r ? ws.r.rumah_id : '', judul: U.str(p.judul), kategori: CC.KATEGORI_TIKET.indexOf(p.kategori) >= 0 ? p.kategori : 'Lainnya', deskripsi: U.str(p.deskripsi), url_foto: foto, lokasi: U.str(p.lokasi), status: 'Open', ditangani_oleh: '', catatan: '', dibuat_pada: U.waktu(), diperbarui_pada: U.waktu() }]);
+    db().insert('Laporan', [{ tiket_id: id, housing_id: hid, pelapor_warga_id: ws.w ? ws.w.warga_id : '', rumah_id: ws.r ? ws.r.rumah_id : '', judul: U.str(p.judul), kategori: CC.KATEGORI_TIKET.indexOf(p.kategori) >= 0 ? p.kategori : 'Lainnya', deskripsi: U.str(p.deskripsi), url_foto: foto, lokasi: U.str(p.lokasi), status: 'Open', ditangani_oleh: '', catatan: '', dibuat_pada: U.waktu(), diperbarui_pada: U.waktu(), url_foto_tindak: '' }]);
     return { tiket_id: id, pesan: 'Laporan terkirim dengan nomor #' + id.slice(-6) + '. Pengurus akan menindaklanjuti.' };
   }, { tulis: true });
   CC.aksi('tiket.status', ['superadmin', 'admin', 'petugas'], function (ctx, p) {
     var hid = CC.perluHid(ctx), x = CC.milik('Laporan', p.tiket_id, hid), st = U.str(p.status);
     if (['Open', 'Proses', 'Selesai'].indexOf(st) < 0) throw CC.galat('VALIDATION', 'Status tidak valid.');
-    if (st === x.status && !U.str(p.catatan)) return { pesan: 'Tidak ada perubahan.' };
-    db().update('Laporan', x.tiket_id, { status: st, ditangani_oleh: ctx.u.nama, catatan: U.str(p.catatan) || x.catatan, diperbarui_pada: U.waktu() });
+    var adaFoto = !!(p.foto && p.foto.dataUrl);
+    if (st === x.status && !U.str(p.catatan) && !adaFoto) return { pesan: 'Tidak ada perubahan.' };
+    var patch = { status: st, ditangani_oleh: ctx.u.nama, catatan: U.str(p.catatan) || x.catatan, diperbarui_pada: U.waktu() };
+    /* foto bukti penanganan (eviden) — opsional, disimpan privat di Drive seperti foto laporan */
+    if (adaFoto) {
+      if (!/^data:image\//.test(p.foto.dataUrl)) throw CC.galat('VALIDATION', 'Foto bukti harus berupa gambar.', { foto: 'Gambar' });
+      if (!CC.env.demo && !('url_foto_tindak' in x)) throw CC.galat('VALIDATION', 'Kolom url_foto_tindak belum ada di tab Laporan. Jalankan fungsi setup di editor Apps Script, lalu coba lagi.');
+      patch.url_foto_tindak = CC.env.simpanBerkas(p.foto, hid, ['Foto Laporan'], { nama: x.tiket_id + '-penanganan' }).ref;
+    }
+    db().update('Laporan', x.tiket_id, patch);
     var w = x.pelapor_warga_id ? db().get('Warga', x.pelapor_warga_id) : null;
-    if (w && st !== x.status) CC.kirimKejadian(hid, 'StatusLaporan', CC.tujuanWarga(w), { nama: w.nama, judul: x.judul, kode: '#' + x.tiket_id.slice(-6), status: st, catatan: U.str(p.catatan) ? 'Catatan: ' + U.str(p.catatan) : '' });
-    return { pesan: 'Status laporan menjadi ' + st + (w ? '. Pelapor diberi tahu lewat WhatsApp.' : '.') };
+    var cat = U.str(p.catatan) ? 'Catatan: ' + U.str(p.catatan) : '';
+    if (adaFoto) cat = (cat ? cat + '\n' : '') + 'Foto bukti penanganan dapat dilihat di aplikasi.';
+    if (w && st !== x.status) CC.kirimKejadian(hid, 'StatusLaporan', CC.tujuanWarga(w), { nama: w.nama, judul: x.judul, kode: '#' + x.tiket_id.slice(-6), status: st, catatan: cat });
+    return { pesan: 'Status laporan menjadi ' + st + (adaFoto ? ' · foto bukti tersimpan' : '') + (w && st !== x.status ? '. Pelapor diberi tahu lewat WhatsApp.' : '.') };
   }, { tulis: true });
   CC.aksi('tiket.hapus', ['admin'], function (ctx, p) { var x = CC.milik('Laporan', p.tiket_id, CC.perluHid(ctx)); db().hapus('Laporan', x.tiket_id); return { ok: true }; }, { tulis: true });
 });
