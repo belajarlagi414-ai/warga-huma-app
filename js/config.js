@@ -5,5 +5,5 @@
    Tidak ada rahasia di berkas ini: token & kunci ada di Script Properties.
    ===================================================================== */
 window.CONFIG = {
-  GAS_API_URL: 'AKfycbx9ErT3lWYzjDt7TgWhmD5BNQF1k7-ss8mbeYmsR3lmm1Dj8Ql-eW9gdIgcU_Pr5U7UHA'
+  GAS_API_URL: 'https://script.google.com/macros/s/AKfycbz5xZatdYRUdOKTZAfPVKf00Vy2RuQdDNs4D5_SCfFqCsMrkjjVVVUYr8lLBP-972Rkbw/exec'
 };
