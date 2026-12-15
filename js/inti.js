@@ -1,5 +1,5 @@
 /* =====================================================================
-   WargaHub — INTI KLIEN (gas-scale-turbo2 §4)
+   WargaHuma — INTI KLIEN (gas-scale-turbo2 §4)
    util · API (POST text/plain tanpa preflight, ulang otomatis untuk baca) ·
    Data (SWR 30 dtk, dedupe, batch per tik, epoch tulis, prefetch, sessionStorage) ·
    Sesi (boot tunggal, F5 tanpa menunggu) · Router (skeleton > 90 ms, penjaga seq) ·
@@ -58,6 +58,7 @@
   var BACA = {};
   function aksiBaca(d) { d.split(/\s+/).forEach(function (a) { if (a) BACA[a] = 1; }); }
   aksiBaca('auth.boot auth.perumahan auth.rumahPublik dash.pengurus dash.warga cari.global rumah.list rumah.detail warga.list iuran.list potongan.list tagihan.list tagihan.mine bayar.antrean bayar.riwayat bayar.detail bayar.kwitansi kwitansi.cek kas.list kas.ringkasan lapkeu.data info.list agenda.list kegiatan.list kegiatan.detail dokumen.list polling.list tiket.list pengguna.list audit.list wa.status wa.template.list wa.pratinjau set.perumahan tenant.list rahasia.status berkas.ambil');
+  aksiBaca('berita.list berita.detail kolektif.status ai.status ai.riwayat ai.list ai.katalog ai.model');   /* v1.1 */
   function ApiError(code, message, fields) { this.code = code || 'SERVER'; this.message = message || 'Terjadi kesalahan.'; this.fields = fields || null; }
   ApiError.prototype = Object.create(Error.prototype);
 
@@ -83,6 +84,7 @@
         if (!res.ok) {
           var er = res.error || {};
           if (er.code === 'AUTH_REQUIRED' && action !== 'auth.login') Sesi.berakhir(er.message);
+          if (er.code === 'GANTI_SANDI' && G.App && App.layarGantiSandi) App.layarGantiSandi();
           throw new ApiError(er.code, er.message, er.fields);
         }
         if (!BACA[action] && action !== 'batch' && action !== 'notif.kuras') Data.setelahTulis(o.sesudah, res.sesudah);
@@ -245,7 +247,7 @@
       return Promise.resolve().then(function () { return def.render(ctx); }).then(function () {
         clearTimeout(skel); if (ctx.basi()) return;
         isi.replaceChildren(el); isi.setAttribute('data-seq', seq);
-        document.title = (typeof def.judul === 'function' ? def.judul() : def.judul) + ' · ' + ((Sesi.boot && Sesi.boot.perumahan && Sesi.boot.perumahan.nama) || 'WargaHub');
+        document.title = (typeof def.judul === 'function' ? def.judul() : def.judul) + ' · ' + ((Sesi.boot && Sesi.boot.perumahan && Sesi.boot.perumahan.nama) || 'WargaHuma');
         if (o.diam) G.scrollTo(0, gulir); else if (!o.tetapGulir) G.scrollTo(0, 0);
         nanti.forEach(function (fn) { try { fn(); } catch (e) { console.error(e); } });
       }).catch(function (er) {
@@ -296,8 +298,7 @@
       return new Promise(function (ok) {
         var d = UI.dialog({ judul: judul, ukuran: 'sempit', isi: '<p class="redup" style="font-size:14.5px">' + pesan + '</p>' + (o.alasan ? '<form><div class="isian" style="margin-top:16px"><label for="alasan-k">' + esc(o.alasan) + '</label><textarea id="alasan-k" name="alasan" required placeholder="' + esc(o.placeholder || '') + '"></textarea><span class="galat">Wajib diisi</span></div></form>' : ''),
           kaki: '<button class="btn" type="button" data-aksi="batal">Batal</button><button class="btn ' + (o.bahaya ? 'bahaya isi' : 'utama') + '" type="button" data-aksi="ya">' + esc(o.ya || 'Ya, lanjutkan') + '</button>',
-          /* tutup(nilai) — bukan tutup() — agar saatTutup tidak lebih dulu menjawab "tidak" (dulu setiap konfirmasi selalu batal) */
-          aksi: { batal: function (t, d) { d.tutup(false); ok(false); }, ya: function (t, d) { if (o.alasan) { var v = $('#alasan-k', d.el).value.trim(); if (!v) { $('#alasan-k', d.el).closest('.isian').classList.add('salah'); return; } d.tutup(v); ok(v); } else { d.tutup(true); ok(true); } } },
+          aksi: { batal: function (t, d) { ok(false); d.tutup(); }, ya: function (t, d) { if (o.alasan) { var v = $('#alasan-k', d.el).value.trim(); if (!v) { $('#alasan-k', d.el).closest('.isian').classList.add('salah'); return; } ok(v); d.tutup(); } else { ok(true); d.tutup(); } } },
           saatTutup: function (v) { if (v === undefined) ok(false); } });
       });
     },
@@ -330,20 +331,7 @@
   }
 
   /* ---------------- Komponen ---------------- */
-  /* Gambar dari Google Drive: tautan /file/d/ID/view adalah HALAMAN, bukan gambar.
-     Ubah ke alamat gambar langsung (thumbnail), cadangan lh3, lalu ikon bawaan bila tetap gagal. */
-  function urlGambar(u) {
-    u = String(u || '');
-    var m = /drive\.google\.com\/(?:file\/d\/|thumbnail\?id=|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/.exec(u) || /googleusercontent\.com\/d\/([\w-]{20,})/.exec(u);
-    return m ? { utama: 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w400', cadangan: 'https://lh3.googleusercontent.com/d/' + m[1] + '=w400' } : { utama: u, cadangan: '' };
-  }
-  document.addEventListener('error', function (e) {
-    var t = e.target; if (!t || t.tagName !== 'IMG' || !t.hasAttribute('data-logo')) return;
-    var c = t.getAttribute('data-cadangan'); if (c) { t.removeAttribute('data-cadangan'); t.src = c; return; }
-    var s = document.createElement('span'); s.innerHTML = ikon('logo'); if (s.firstChild) t.replaceWith(s.firstChild); else t.remove();
-  }, true);
   var K = {
-    logo: function (u, gaya) { var g = urlGambar(u); return '<img alt="Logo" data-logo referrerpolicy="no-referrer" src="' + esc(g.utama) + '"' + (g.cadangan ? ' data-cadangan="' + esc(g.cadangan) + '"' : '') + (gaya ? ' style="' + gaya + '"' : '') + '>'; },
     chip: function (s, teks) {
       var m = { Lunas: 'lunas', Disetujui: 'lunas', Terverifikasi: 'lunas', Terkirim: 'lunas', Selesai: 'lunas', Aktif: 'lunas', Publik: 'lunas',
         Menunggu: 'menunggu', 'Menunggu Verifikasi': 'menunggu', Proses: 'menunggu', Antre: 'menunggu', Sewa: 'info', Disewakan: 'info', Penyewa: 'info', Undangan: 'info', Pengurus: 'garis',
@@ -407,7 +395,7 @@
   function eksporTabel(jenis, o) {
     var kol = o.kolom.filter(function (k) { return k.ekspor; }), baris = o.rows.map(function (r) { return kol.map(function (k) { return k.ekspor(r); }); });
     var nama = (o.nama || 'laporan').replace(/[^\w-]+/g, '-') + '-' + fmt.hariIni();
-    var ph = Sesi.boot && Sesi.boot.perumahan ? Sesi.boot.perumahan.nama : 'WargaHub';
+    var ph = Sesi.boot && Sesi.boot.perumahan ? Sesi.boot.perumahan.nama : 'WargaHuma';
     if (jenis === 'xlsx') { Ekspor.unduh(Ekspor.xlsx([{ nama: o.judul, judul: o.judul, subjudul: ph + (o.sub ? ' · ' + o.sub : ''), kolom: kol.map(function (k) { return { label: k.label, angka: k.angka }; }), baris: baris }]), nama + '.xlsx'); UI.toast('File Excel diunduh.'); return Promise.resolve(); }
     if (jenis === 'csv') { Ekspor.unduh(Ekspor.csv(kol, baris), nama + '.csv'); return Promise.resolve(); }
     UI.toast('Menyiapkan PDF…', 'info');

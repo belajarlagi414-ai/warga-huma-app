@@ -1,5 +1,5 @@
 /* =====================================================================
-   WargaHub — LOGIKA INTI (murni, tanpa Google API)
+   WargaHuma — LOGIKA INTI (murni, tanpa Google API)
    Dipakai bersama oleh server (Google Apps Script) dan mode demo (peramban).
    Sumber asli: frontend/js/logika-inti.js → disalin ke backend/Logika_Inti.gs
    oleh tools/build.js. Ubah di sini, lalu jalankan: node tools/build.js
@@ -8,35 +8,43 @@
    ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.0.0';
+CC.VERSI = '1.1.0';
 /* Muat semua modul (dipanggil adaptor server/demo sebelum aksi pertama) */
 CC.muatModul = function () { if (CC._dimuat) return; CC._dimuat = true; (CC._modul || []).forEach(function (fn) { fn(); }); };
-CC.APP = 'WargaHub';
+CC.APP = 'WargaHuma';
 
 /* ---------------- Skema tabel (kolom pertama = kunci utama) ---------------- */
 CC.TABEL = {
-  Perumahan: ['housing_id', 'nama', 'alamat', 'kota', 'rt_rw', 'rekening_bank', 'no_rekening', 'atas_nama', 'logo_url', 'folder_drive_id', 'jatuh_tempo_hari', 'target_kepatuhan', 'status', 'dibuat_pada'],
+  Perumahan: ['housing_id', 'nama', 'alamat', 'kota', 'rt_rw', 'rekening_bank', 'no_rekening', 'atas_nama', 'logo_url', 'folder_drive_id', 'jatuh_tempo_hari', 'target_kepatuhan', 'status', 'dibuat_pada', 'ai_auto_lunas'],
   Rumah: ['rumah_id', 'housing_id', 'blok', 'nomor', 'tipe', 'status_huni', 'pemilik_warga_id', 'catatan', 'dibuat_pada'],
   RiwayatHuni: ['id', 'housing_id', 'rumah_id', 'warga_id', 'peran_huni', 'tgl_masuk', 'tgl_keluar', 'catatan'],
   Warga: ['warga_id', 'housing_id', 'rumah_id', 'nama', 'nik_kk', 'hubungan_keluarga', 'no_wa', 'email', 'tipe', 'kontak_darurat', 'status_verifikasi', 'opt_out_wa', 'aktif', 'dibuat_pada'],
-  Pengguna: ['user_id', 'housing_id', 'warga_id', 'nama', 'login', 'hash_sandi', 'salt', 'peran', 'aktif', 'login_terakhir', 'sesi_min', 'gagal_login', 'kunci_sampai', 'dibuat_pada'],
+  Pengguna: ['user_id', 'housing_id', 'warga_id', 'nama', 'login', 'hash_sandi', 'salt', 'peran', 'aktif', 'login_terakhir', 'sesi_min', 'gagal_login', 'kunci_sampai', 'dibuat_pada', 'wajib_ganti_sandi'],
   JenisIuran: ['iuran_id', 'housing_id', 'nama', 'nominal', 'periode', 'berlaku_untuk', 'target', 'aktif', 'dibuat_pada'],
   Potongan: ['potongan_id', 'housing_id', 'rumah_id', 'iuran_id', 'tipe', 'nilai', 'mulai', 'sampai', 'alasan', 'aktif', 'dibuat_oleh', 'dibuat_pada'],
   Tagihan: ['tagihan_id', 'housing_id', 'rumah_id', 'iuran_id', 'nama', 'periode', 'nominal_asal', 'potongan', 'nominal', 'status', 'jatuh_tempo', 'bayar_id', 'tgl_lunas', 'catatan', 'dibuat_pada'],
-  Pembayaran: ['bayar_id', 'housing_id', 'rumah_id', 'warga_id', 'daftar_tagihan_id', 'total', 'metode', 'url_bukti', 'status', 'alasan_tolak', 'diverifikasi_oleh', 'tgl_bayar', 'tgl_verifikasi', 'no_kwitansi', 'catatan'],
+  Pembayaran: ['bayar_id', 'housing_id', 'rumah_id', 'warga_id', 'daftar_tagihan_id', 'total', 'metode', 'url_bukti', 'status', 'alasan_tolak', 'diverifikasi_oleh', 'tgl_bayar', 'tgl_verifikasi', 'no_kwitansi', 'catatan', 'ai_status', 'ai_hasil'],
   BukuKas: ['kas_id', 'housing_id', 'tanggal', 'jenis', 'kategori', 'nominal', 'keterangan', 'url_nota', 'ref_bayar_id', 'dicatat_oleh', 'dibuat_pada'],
   Kegiatan: ['kegiatan_id', 'housing_id', 'judul', 'jenis', 'tanggal', 'tahun', 'deskripsi', 'folder_drive_url', 'folder_id', 'sampul', 'jumlah_foto', 'jumlah_berkas', 'akses', 'dibuat_oleh', 'dibuat_pada'],
   Dokumen: ['dokumen_id', 'housing_id', 'judul', 'kategori', 'url_berkas', 'berkas_id', 'tipe', 'ukuran', 'akses', 'diunggah_oleh', 'tanggal'],
   Pengumuman: ['id', 'housing_id', 'judul', 'isi', 'kategori', 'mulai', 'berlaku_sampai', 'disematkan', 'target', 'target_blok', 'kirim_wa', 'jumlah_wa', 'dibuat_oleh', 'dibuat_pada'],
   Agenda: ['agenda_id', 'housing_id', 'judul', 'tanggal', 'jam_mulai', 'jam_selesai', 'lokasi', 'keterangan', 'label'],
-  Laporan: ['tiket_id', 'housing_id', 'pelapor_warga_id', 'rumah_id', 'judul', 'kategori', 'deskripsi', 'url_foto', 'lokasi', 'status', 'ditangani_oleh', 'catatan', 'dibuat_pada', 'diperbarui_pada', 'url_foto_tindak'],
+  Laporan: ['tiket_id', 'housing_id', 'pelapor_warga_id', 'rumah_id', 'judul', 'kategori', 'deskripsi', 'url_foto', 'lokasi', 'status', 'ditangani_oleh', 'catatan', 'dibuat_pada', 'diperbarui_pada'],
   Polling: ['polling_id', 'housing_id', 'pertanyaan', 'opsi', 'mulai', 'selesai', 'satu_suara_per', 'dibuat_oleh', 'dibuat_pada'],
   SuaraPolling: ['id', 'housing_id', 'polling_id', 'rumah_id', 'warga_id', 'pilihan', 'waktu'],
   AntreanWA: ['id', 'housing_id', 'no_tujuan', 'nama', 'pesan', 'jenis', 'prioritas', 'status', 'percobaan', 'dijadwalkan', 'terkirim_pada', 'respons', 'ref_id', 'dibuat_pada'],
   TemplateWA: ['template_id', 'housing_id', 'kejadian', 'isi_template', 'aktif'],
   AuditLog: ['id', 'housing_id', 'user_id', 'nama_user', 'aksi', 'entitas', 'entitas_id', 'data_lama', 'data_baru', 'waktu'],
-  Ringkasan: ['id', 'housing_id', 'kunci', 'nilai', 'diperbarui_pada']
+  Ringkasan: ['id', 'housing_id', 'kunci', 'nilai', 'diperbarui_pada'],
+  /* v1.1: berita & dokumentasi kegiatan warga */
+  Berita: ['berita_id', 'housing_id', 'judul', 'kategori', 'ringkasan', 'isi', 'sampul', 'foto', 'kegiatan_id', 'status', 'disematkan', 'penulis', 'dibuat_pada', 'diperbarui_pada'],
+  /* v1.1: penyedia AI (skill setup-ai-api) — global untuk semua perumahan; kunci API TIDAK di sini (Script Properties) */
+  Pengaturan_AI: ['ID_AI', 'Penyedia', 'Model', 'Urutan_Prioritas', 'Status_Aktif', 'Pemakaian_Hari_Ini', 'Batas_Harian_Catatan', 'Jenis_API', 'Endpoint', 'Tanggal_Pemakaian', 'Total_Berhasil', 'Total_Gagal', 'Rata_ms', 'Terakhir_Error', 'Diperbarui']
 };
+/* v1.1: sandi awal akun yang didaftarkan kolektif oleh pengurus — wajib diganti saat pertama masuk */
+CC.SANDI_DEFAULT = '12345678';
+/* Aksi yang tetap boleh dipanggil selama pengguna wajib mengganti sandi */
+CC.AKSI_SAAT_WAJIB_GANTI = { 'auth.boot': 1, 'auth.gantiSandi': 1, 'auth.logoutSemua': 1 };
 /* Kolom angka (selain ini disimpan sebagai teks '@' agar 08xx, periode, NIK tidak berubah) */
 CC.KOLOM_ANGKA = { nominal: 1, nominal_asal: 1, potongan: 1, total: 1, nilai_angka: 1, percobaan: 1, gagal_login: 1, jatuh_tempo_hari: 1, target_kepatuhan: 1, jumlah_foto: 1, jumlah_berkas: 1, jumlah_wa: 1, ukuran: 1, prioritas: 1 };
 
@@ -56,9 +64,9 @@ CC.TEMPLATE_DEFAULT = {
   Ditolak: 'Mohon maaf {nama} ({blok}), bukti pembayaran {nominal} untuk {periode} *DITOLAK*.\nAlasan: {alasan}\nSilakan unggah ulang di: {link}\n— Bendahara {perumahan}',
   Pengumuman: '*[{kategori}] {judul}*\n\n{isi}\n\nBerlaku s.d. {berlaku}\n— Pengurus {perumahan}',
   Pengingat: 'Yth. {nama} ({blok}), pengingat iuran *{periode}* sebesar *{nominal}* jatuh tempo *{jatuh_tempo}*. Abaikan pesan ini bila sudah membayar.\n{link}\n— {perumahan}',
-  Akun: 'Halo {nama}, akun WargaHub Anda untuk rumah {blok} *{status}*. {catatan}\n{link}',
+  Akun: 'Halo {nama}, akun WargaHuma Anda untuk rumah {blok} *{status}*. {catatan}\n{link}',
   StatusLaporan: 'Halo {nama}, laporan Anda "{judul}" ({kode}) kini berstatus *{status}*. {catatan}\n— Pengurus {perumahan}',
-  OTP: 'Kode reset sandi WargaHub Anda: *{kode}*. Berlaku 10 menit. Jangan bagikan kode ini kepada siapa pun.'
+  OTP: 'Kode reset sandi WargaHuma Anda: *{kode}*. Berlaku 10 menit. Jangan bagikan kode ini kepada siapa pun.'
 };
 CC.KEJADIAN_WA = { TagihanTerbit: 'Tagihan terbit', Lunas: 'Pembayaran disetujui', Ditolak: 'Pembayaran ditolak', Pengumuman: 'Pengumuman', Pengingat: 'Pengingat jatuh tempo', Akun: 'Verifikasi akun', StatusLaporan: 'Status laporan lingkungan', OTP: 'Kode OTP reset sandi' };
 
@@ -161,7 +169,7 @@ CC.verifikasiToken = function (token, sesi) {
     if (!row || !U.ya(row.aktif)) return null;
     if (row.sesi_min && p.i < U.num(row.sesi_min)) return null;          // logout dari semua perangkat
     if (sesi && t - p.i > 3.5 * 864e5) sesi.tokenBaru = CC.terbitkanToken(row); // sesi bergeser (sliding)
-    return { id: row.user_id, peran: row.peran, housing_id: row.housing_id, warga_id: row.warga_id, nama: row.nama, login: row.login };
+    return { id: row.user_id, peran: row.peran, housing_id: row.housing_id, warga_id: row.warga_id, nama: row.nama, login: row.login, wajibGanti: U.ya(row.wajib_ganti_sandi) };
   } catch (e) { return null; }
 };
 CC.hidAktif = function (u, p) {
@@ -181,6 +189,7 @@ CC.handle = function (req) {
       u = CC.verifikasiToken(req.token, sesi);
       if (!u) throw CC.galat('AUTH_REQUIRED', 'Sesi Anda berakhir. Silakan masuk kembali.');
       if (a.roles && a.roles.indexOf(u.peran) < 0) throw CC.galat('FORBIDDEN', 'Peran Anda tidak memiliki akses untuk tindakan ini.');
+      if (u.wajibGanti && !CC.AKSI_SAAT_WAJIB_GANTI[req.action]) throw CC.galat('GANTI_SANDI', 'Ganti kata sandi awal Anda terlebih dahulu.');
     }
     var ctx = { u: u, hid: CC.hidAktif(u, p), p: p };
     if (u && u.peran === 'superadmin' && ctx.hid && !db_().get('Perumahan', ctx.hid)) throw CC.galat('NOT_FOUND', 'Perumahan tidak ditemukan.');
@@ -218,10 +227,10 @@ CC.template = function (hid, kejadian) {
   return (t && t.isi_template) || CC.TEMPLATE_DEFAULT[kejadian] || '';
 };
 CC.tautan = function (jalur) { var b = String(CC.env.appUrl ? CC.env.appUrl() : '').replace(/\/+$/, ''); return b ? b + '/#/' + (jalur || '') : ''; };
-/* tujuan: {no, email, nama}; o: {jenis:'Notif'|'Blast', prioritas, ref}
-   Opt-out DIHAPUS (v1.0.2): semua warga wajib menerima pengumuman & blast; kolom opt_out_wa diabaikan. */
+/* tujuan: {no, email, nama, opt_out}; o: {jenis:'Notif'|'Blast', prioritas, ref, hormatiOptOut} */
 CC.barisWA = function (hid, tujuan, pesan, o) {
   o = o || {};
+  if (o.hormatiOptOut && U.ya(tujuan.opt_out)) return null;
   var no = U.hp62(tujuan.no), ke = U.hpValid(no) ? no : (U.emailValid(tujuan.email) ? 'email:' + String(tujuan.email).trim().toLowerCase() : '');
   if (!ke || !pesan) return null;
   var jenis = o.jenis || 'Notif';
@@ -266,7 +275,7 @@ CC.aksi('auth.login', null, function (ctx, p) {
   }
   if (!U.ya(row.aktif)) throw CC.galat('FORBIDDEN', 'Akun Anda nonaktif. Hubungi pengurus perumahan.');
   db_().update('Pengguna', row.user_id, { gagal_login: 0, kunci_sampai: '', login_terakhir: U.waktu() });
-  return { token: CC.terbitkanToken(row), me: { id: row.user_id, nama: row.nama, peran: row.peran } };
+  return { token: CC.terbitkanToken(row), me: { id: row.user_id, nama: row.nama, peran: row.peran, wajibGanti: U.ya(row.wajib_ganti_sandi) } };
 }, { tulis: true, publik: true });
 
 CC.aksi('auth.perumahan', null, function () {
@@ -328,14 +337,17 @@ CC.aksi('auth.reset', null, function (ctx, p) {
 }, { tulis: true, publik: true });
 
 CC.aksi('auth.gantiSandi', SEMUA_, function (ctx, p) {
-  CC.wajib(p, ['lama', 'baru']);
-  var row = db_().get('Pengguna', ctx.u.id);
-  if (!CC.samaAman(CC.env.hashSandi(p.lama, row.salt), row.hash_sandi)) throw CC.galat('VALIDATION', 'Kata sandi lama salah.', { lama: 'Salah' });
+  var row = db_().get('Pengguna', ctx.u.id), wajib = U.ya(row.wajib_ganti_sandi);
+  /* Wajib ganti (sandi awal dari pengurus): pengguna baru saja masuk dengan sandi itu, jadi sandi lama tidak ditanya lagi */
+  CC.wajib(p, wajib ? ['baru'] : ['lama', 'baru']);
+  if (!wajib && !CC.samaAman(CC.env.hashSandi(p.lama, row.salt), row.hash_sandi)) throw CC.galat('VALIDATION', 'Kata sandi lama salah.', { lama: 'Salah' });
   if (String(p.baru).length < 8) throw CC.galat('VALIDATION', 'Kata sandi baru minimal 8 karakter.', { baru: 'Minimal 8 karakter' });
+  if (p.ulang !== undefined && String(p.ulang) !== String(p.baru)) throw CC.galat('VALIDATION', 'Ulangi kata sandi baru dengan sama persis.', { ulang: 'Tidak sama' });
+  if (String(p.baru) === CC.SANDI_DEFAULT || CC.samaAman(CC.env.hashSandi(p.baru, row.salt), row.hash_sandi)) throw CC.galat('VALIDATION', 'Gunakan kata sandi baru yang berbeda dari sandi awal.', { baru: 'Harus berbeda dari sandi lama' });
   var salt = CC.env.salt();
-  db_().update('Pengguna', row.user_id, { salt: salt, hash_sandi: CC.env.hashSandi(p.baru, salt) });
-  CC.audit(ctx, 'GANTI_SANDI', 'Pengguna', row.user_id);
-  return { pesan: 'Kata sandi diganti.' };
+  db_().update('Pengguna', row.user_id, { salt: salt, hash_sandi: CC.env.hashSandi(p.baru, salt), wajib_ganti_sandi: '' });
+  CC.audit(ctx, wajib ? 'GANTI_SANDI_AWAL' : 'GANTI_SANDI', 'Pengguna', row.user_id);
+  return { pesan: 'Kata sandi diganti.' + (wajib ? ' Selamat datang di ' + CC.APP + '!' : '') };
 }, { tulis: true });
 
 CC.aksi('auth.logoutSemua', SEMUA_, function (ctx) {
@@ -349,9 +361,11 @@ CC.aksi('auth.logoutSemua', SEMUA_, function (ctx) {
 CC.MENU = [
   { id: 'dashboard', label: 'Dashboard', labelWarga: 'Beranda', ikon: 'grid', grup: 'MENU', roles: ['superadmin', 'admin', 'bendahara', 'sekretaris', 'warga'] },
   { id: 'warga', label: 'Warga & Rumah', ikon: 'home', grup: 'MENU', roles: ['superadmin', 'admin', 'bendahara', 'sekretaris'] },
+  { id: 'kolektif', label: 'Daftar Warga Kolektif', ikon: 'user-plus', grup: 'MENU', roles: ['superadmin', 'admin'] },
   { id: 'keuangan', label: 'Keuangan', ikon: 'wallet', grup: 'MENU', roles: ['superadmin', 'admin', 'bendahara', 'sekretaris'] },
   { id: 'tagihan', label: 'Tagihan & Bayar', ikon: 'receipt', grup: 'MENU', roles: ['warga'] },
   { id: 'kegiatan', label: 'Kegiatan & Dokumen', ikon: 'calendar', grup: 'MENU', roles: ['superadmin', 'admin', 'bendahara', 'sekretaris', 'warga'] },
+  { id: 'berita', label: 'Berita & Dokumentasi', ikon: 'news', grup: 'MENU', roles: SEMUA_ },
   { id: 'pengumuman', label: 'Pengumuman', ikon: 'megaphone', grup: 'MENU', roles: SEMUA_ },
   { id: 'aspirasi', label: 'Aspirasi', ikon: 'message', grup: 'MENU', roles: SEMUA_ },
   { id: 'laporan', label: 'Laporan', labelWarga: 'Laporan Kas', ikon: 'chart', grup: 'MENU', roles: ['superadmin', 'admin', 'bendahara', 'sekretaris', 'warga'] },
@@ -408,7 +422,7 @@ CC.aksi('auth.boot', SEMUA_, function (ctx) {
   if (u.peran === 'petugas') menu = menu.filter(function (m) { return m.id !== 'dashboard'; });
   var badge = CC.hitungBadge(ctx);
   return {
-    me: { id: u.id, nama: u.nama, peran: u.peran, peranLabel: CC.PERAN[u.peran], login: row.login, warga_id: u.warga_id, rumah: ws.r ? CC.labelRumah(ws.r) : '', rumah_id: ws.r ? ws.r.rumah_id : '' },
+    me: { id: u.id, nama: u.nama, peran: u.peran, peranLabel: CC.PERAN[u.peran], login: row.login, wajibGanti: U.ya(row.wajib_ganti_sandi), warga_id: u.warga_id, rumah: ws.r ? CC.labelRumah(ws.r) : '', rumah_id: ws.r ? ws.r.rumah_id : '' },
     perumahan: ph ? { housing_id: ph.housing_id, nama: ph.nama, kota: ph.kota, rt_rw: ph.rt_rw, logo_url: ph.logo_url, rekening_bank: ph.rekening_bank, no_rekening: ph.no_rekening, atas_nama: ph.atas_nama } : null,
     tenants: u.peran === 'superadmin' ? CC.semua('Perumahan').map(function (x) { return { housing_id: x.housing_id, nama: x.nama, status: x.status }; }) : null,
     hid: ctx.hid, menu: menu, badge: badge, notif: CC.notifLonceng(ctx, badge),
@@ -452,7 +466,7 @@ CC.aksi('set.perumahanSimpan', ['superadmin', 'admin'], function (ctx, p) {
   ['nama', 'alamat', 'kota', 'rt_rw', 'rekening_bank', 'no_rekening', 'atas_nama'].forEach(function (k) { if (p[k] !== undefined) patch[k] = U.str(p[k]); });
   if (p.jatuh_tempo_hari !== undefined) patch.jatuh_tempo_hari = Math.min(28, Math.max(1, U.num(p.jatuh_tempo_hari) || 10));
   if (p.target_kepatuhan !== undefined) patch.target_kepatuhan = Math.min(100, Math.max(1, U.num(p.target_kepatuhan) || 90));
-  if (p.logo && p.logo.dataUrl) { var bl = CC.env.simpanBerkas(p.logo, hid, ['Dokumen Resmi'], { publik: true }); patch.logo_url = bl.thumb || bl.url; }   // thumb = alamat gambar; url Drive /view adalah halaman, tidak tampil di <img>
+  if (p.logo && p.logo.dataUrl) patch.logo_url = CC.env.simpanBerkas(p.logo, hid, ['Dokumen Resmi'], { publik: true }).url;
   if (p.hapusLogo) patch.logo_url = '';
   db_().update('Perumahan', hid, patch);
   CC.audit(ctx, 'UBAH_PROFIL', 'Perumahan', hid, lama, patch);
@@ -481,7 +495,7 @@ CC.aksi('pengguna.simpan', ['superadmin', 'admin'], function (ctx, p) {
   if (!p.user_id) {
     if (String(p.sandi || '').length < 8) throw CC.galat('VALIDATION', 'Kata sandi awal minimal 8 karakter.', { sandi: 'Minimal 8 karakter' });
     var salt = CC.env.salt(), id = U.id('USR');
-    var baru = { user_id: id, housing_id: hid, warga_id: U.str(p.warga_id), nama: U.str(p.nama), login: login, hash_sandi: CC.env.hashSandi(p.sandi, salt), salt: salt, peran: p.peran, aktif: p.aktif === false ? 'Tidak' : 'Ya', login_terakhir: '', sesi_min: '', gagal_login: 0, kunci_sampai: '', dibuat_pada: t };
+    var baru = { user_id: id, housing_id: hid, warga_id: U.str(p.warga_id), nama: U.str(p.nama), login: login, hash_sandi: CC.env.hashSandi(p.sandi, salt), salt: salt, peran: p.peran, aktif: p.aktif === false ? 'Tidak' : 'Ya', login_terakhir: '', sesi_min: '', gagal_login: 0, kunci_sampai: '', dibuat_pada: t, wajib_ganti_sandi: 'Ya' };
     db_().insert('Pengguna', [baru]);
     CC.audit(ctx, 'TAMBAH_PENGGUNA', 'Pengguna', id, null, { nama: baru.nama, login: login, peran: baru.peran });
     return { user_id: id };
@@ -494,7 +508,7 @@ CC.aksi('pengguna.simpan', ['superadmin', 'admin'], function (ctx, p) {
   }
   var patch = { nama: U.str(p.nama), login: login, peran: p.peran, aktif: p.aktif === false ? 'Tidak' : 'Ya', warga_id: U.str(p.warga_id) || lama.warga_id };
   if (patch.peran !== lama.peran || patch.aktif !== lama.aktif) patch.sesi_min = U.now().getTime();
-  if (p.sandi) { if (String(p.sandi).length < 8) throw CC.galat('VALIDATION', 'Kata sandi minimal 8 karakter.', { sandi: 'Minimal 8 karakter' }); patch.salt = CC.env.salt(); patch.hash_sandi = CC.env.hashSandi(p.sandi, patch.salt); }
+  if (p.sandi) { if (String(p.sandi).length < 8) throw CC.galat('VALIDATION', 'Kata sandi minimal 8 karakter.', { sandi: 'Minimal 8 karakter' }); patch.salt = CC.env.salt(); patch.hash_sandi = CC.env.hashSandi(p.sandi, patch.salt); patch.wajib_ganti_sandi = 'Ya'; }
   db_().update('Pengguna', lama.user_id, patch);
   CC.audit(ctx, 'UBAH_PENGGUNA', 'Pengguna', lama.user_id, { nama: lama.nama, login: lama.login, peran: lama.peran, aktif: lama.aktif }, { nama: patch.nama, login: patch.login, peran: patch.peran, aktif: patch.aktif });
   return { user_id: lama.user_id };
@@ -503,9 +517,9 @@ CC.aksi('pengguna.simpan', ['superadmin', 'admin'], function (ctx, p) {
 CC.aksi('pengguna.resetSandi', ['superadmin', 'admin'], function (ctx, p) {
   var hid = CC.perluHid(ctx), row = CC.milik('Pengguna', p.user_id, hid);
   var sandi = CC.env.sandiAcak(10), salt = CC.env.salt();
-  db_().update('Pengguna', row.user_id, { salt: salt, hash_sandi: CC.env.hashSandi(sandi, salt), sesi_min: U.now().getTime(), gagal_login: 0, kunci_sampai: '' });
+  db_().update('Pengguna', row.user_id, { salt: salt, hash_sandi: CC.env.hashSandi(sandi, salt), sesi_min: U.now().getTime(), gagal_login: 0, kunci_sampai: '', wajib_ganti_sandi: 'Ya' });
   CC.audit(ctx, 'RESET_SANDI', 'Pengguna', row.user_id);
-  return { sandi: sandi, pesan: 'Sandi sementara hanya tampil sekali. Berikan kepada ' + row.nama + ' dan minta segera diganti.' };
+  return { sandi: sandi, pesan: 'Sandi sementara hanya tampil sekali. Berikan kepada ' + row.nama + '. Sistem akan meminta sandi baru saat ia masuk.' };
 }, { tulis: true });
 
 CC.aksi('audit.list', ['superadmin', 'admin'], function (ctx, p) {
@@ -585,8 +599,8 @@ CC.aksi('berkas.ambil', SEMUA_, function (ctx, p) {
   } else if (ref === 'kas') {
     if (PENGURUS_.indexOf(per) < 0) throw CC.galat('FORBIDDEN', 'Nota hanya untuk pengurus.');
     row = CC.milik('BukuKas', p.id, hid); url = row.url_nota;
-  } else if (ref === 'tiket' || ref === 'tiket-tindak') {
-    row = CC.milik('Laporan', p.id, hid); url = ref === 'tiket' ? row.url_foto : row.url_foto_tindak;
+  } else if (ref === 'tiket') {
+    row = CC.milik('Laporan', p.id, hid); url = row.url_foto;
     if (per === 'warga') { var w2 = CC.wargaSaya(ctx, true); if (row.pelapor_warga_id !== w2.w.warga_id) throw CC.galat('FORBIDDEN', 'Bukan laporan Anda.'); }
   } else throw CC.galat('VALIDATION', 'Jenis berkas tidak dikenal.');
   if (!url) throw CC.galat('NOT_FOUND', 'Berkas tidak tersedia.');

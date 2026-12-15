@@ -1,4 +1,4 @@
-/* WargaHub — Halaman: Dashboard pengurus (tata letak referensi), Beranda warga, Akun, Bantuan */
+/* WargaHuma — Halaman: Dashboard pengurus (tata letak referensi), Beranda warga, Akun, Bantuan */
 (function (G) {
   'use strict';
   var WH = G.WH = G.WH || {};
@@ -130,7 +130,7 @@
       ]);
       ctx.el.innerHTML = K.kepala('Bantuan', 'Jawaban singkat untuk pertanyaan yang sering muncul.') +
         '<div class="grid-2"><div class="kartu tumpuk">' + faq.map(function (f) { return '<details class="kartu rapat" style="border-radius:16px"><summary style="cursor:pointer;font-weight:600;font-size:15px">' + esc(f[0]) + '</summary><p class="redup" style="margin-top:10px">' + esc(f[1]) + '</p></details>'; }).join('') + '</div>' +
-        '<div class="kartu tumpuk"><h3>Butuh bantuan lain?</h3><p class="redup">Hubungi pengurus ' + esc(Sesi.boot.perumahan ? Sesi.boot.perumahan.nama : '') + ' atau kirim laporan melalui menu Aspirasi.</p><a class="btn utama" href="#/aspirasi">' + ikon('message') + ' Kirim laporan</a>' + (Sesi.boot.perumahan && Sesi.boot.perumahan.no_rekening ? '<div class="rekening"><span style="opacity:.8;font-size:13px">' + esc(Sesi.boot.perumahan.rekening_bank) + ' · Rekening resmi</span><div class="no angka">' + esc(Sesi.boot.perumahan.no_rekening) + '</div><span style="opacity:.8;font-size:13px">a.n. ' + esc(Sesi.boot.perumahan.atas_nama) + '</span></div>' : '') + '<p class="redup kecil">WargaHub v' + esc(Sesi.boot.versi) + (MODE_DEMO ? ' · mode demo' : ' · server ' + esc(API.versiServer || '-') + (API.lastMs ? ' · respons terakhir ' + API.lastMs + ' ms' : '')) + '</p></div></div>';
+        '<div class="kartu tumpuk"><h3>Butuh bantuan lain?</h3><p class="redup">Hubungi pengurus ' + esc(Sesi.boot.perumahan ? Sesi.boot.perumahan.nama : '') + ' atau kirim laporan melalui menu Aspirasi.</p><a class="btn utama" href="#/aspirasi">' + ikon('message') + ' Kirim laporan</a>' + (Sesi.boot.perumahan && Sesi.boot.perumahan.no_rekening ? '<div class="rekening"><span style="opacity:.8;font-size:13px">' + esc(Sesi.boot.perumahan.rekening_bank) + ' · Rekening resmi</span><div class="no angka">' + esc(Sesi.boot.perumahan.no_rekening) + '</div><span style="opacity:.8;font-size:13px">a.n. ' + esc(Sesi.boot.perumahan.atas_nama) + '</span></div>' : '') + '<p class="redup kecil">WargaHuma v' + esc(Sesi.boot.versi) + (MODE_DEMO ? ' · mode demo' : ' · server ' + esc(API.versiServer || '-') + (API.lastMs ? ' · respons terakhir ' + API.lastMs + ' ms' : '')) + '</p></div></div>';
     }
   });
 })(window);

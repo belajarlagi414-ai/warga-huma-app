@@ -1,5 +1,5 @@
 /* =====================================================================
-   WargaHub — DATA CONTOH (murni)
+   WargaHuma — DATA CONTOH (murni)
    Sumber: frontend/js/logika-seed.js → backend/Logika_Seed.gs
    Dipakai mode demo peramban dan fungsi isiDataContoh() di server.
    Membuat 2 perumahan, 58 rumah, ±140 warga, 6 bulan tagihan & kas,
@@ -58,7 +58,7 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
     var simpan = function (data, hid, path, nama) { return o.tanpaBerkas ? null : CC.env.simpanBerkas({ dataUrl: data, nama: nama || 'contoh.svg' }, hid, path, { publik: true, nama: nama }); };
     var t0 = U.waktu();
     var buatUser = function (hid, wid, nama, login, peran) { var s = CC.env.salt(); db.insert('Pengguna', [{ user_id: U.id('USR'), housing_id: hid, warga_id: wid || '', nama: nama, login: login, hash_sandi: CC.env.hashSandi(sandi, s), salt: s, peran: peran, aktif: 'Ya', login_terakhir: '', sesi_min: '', gagal_login: 0, kunci_sampai: '', dibuat_pada: t0 }]); };
-    if (!CC.semua('Pengguna').some(function (x) { return x.peran === 'superadmin'; })) buatUser('*', '', 'Super Admin WargaHub', 'superadmin', 'superadmin');
+    if (!CC.semua('Pengguna').some(function (x) { return x.peran === 'superadmin'; })) buatUser('*', '', 'Super Admin WargaHuma', 'superadmin', 'superadmin');
 
     /* ---------- Perumahan 1: Griya Asri ---------- */
     var hid = CC.buatTenant(sys, { nama: 'Perumahan Griya Asri', alamat: 'Jl. Raya Griya Asri No. 15, Kel. Tamalanrea', kota: 'Makassar', rt_rw: 'RT 05 / RW 02', rekening_bank: 'Bank Mandiri', no_rekening: '137-00-1234567-8', atas_nama: 'Paguyuban Griya Asri' });
@@ -246,6 +246,17 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
     CC.audit({ u: { id: 'SISTEM', nama: 'Sistem' }, hid: hid }, 'ISI_DATA_CONTOH', 'Perumahan', hid, null, { rumah: rumahRows.length, warga: wargaRows.length });
     db.insert('Ringkasan', [{ id: hid + '|rumah_aktif|' + U.geserPeriode(perIni, -1), housing_id: hid, kunci: 'rumah_aktif|' + U.geserPeriode(perIni, -1), nilai: String(CC.rumahAktif(hid) - 2), diperbarui_pada: t0 }]);
     CC.simpanRingkasan(hid);
+
+    /* ---------- v1.1: berita & dokumentasi kegiatan ---------- */
+    var kgs = CC.semua('Kegiatan', hid).filter(function (k) { return k.akses === 'Publik'; });
+    [[0, 'Saluran Air Blok A–C Kini Bebas Sumbatan', 'Dokumentasi Kegiatan', 'Puluhan warga turun bersama membersihkan saluran sepanjang 400 meter. Genangan saat hujan kini surut dalam hitungan menit.', ['#2E8B57', '#0F3D24'], 'kerja', 'Ya'],
+     [1, 'Meriah! Lomba Anak dan Malam Tirakatan HUT RI ke-81', 'Dokumentasi Kegiatan', 'Lomba balap karung, makan kerupuk, dan tarik tambang ditutup malam tirakatan bersama di lapangan utama.', ['#E5484D', '#8B1E22'], 'bendera', 'Tidak'],
+     [-1, 'Tim Voli Griya Asri Juara 2 Turnamen Antar-RW', 'Prestasi', 'Selamat kepada tim voli putra perumahan yang meraih juara 2 turnamen antar-RW se-kelurahan.', ['#3B6EA8', '#1E3A5F'], 'rapat', 'Tidak']]
+      .forEach(function (x, i) {
+        var k = x[0] >= 0 ? kgs[x[0]] : null, tgl = k ? k.tanggal : hari(-12), foto = [];
+        if (!o.tanpaBerkas) [1, 2].forEach(function (n) { var b = CC.env.simpanBerkas({ dataUrl: CC.gambarContoh(n === 1 ? x[1] : 'Foto ' + n, n === 1 ? x[4] : [x[4][1], x[4][0]], IKON[x[5]]), nama: 'berita' + n + '.svg' }, hid, ['Berita', tgl.slice(0, 4)], { publik: true, nama: 'Foto ' + n + '.svg' }); foto.push({ url: b.url, thumb: b.thumb || b.url, nama: 'Foto ' + n }); });
+        db.insert('Berita', [{ berita_id: U.id('BRT'), housing_id: hid, judul: x[1], kategori: x[2], ringkasan: x[3], isi: x[3] + '\n\nTerima kasih kepada seluruh warga yang telah berpartisipasi. Sampai jumpa di kegiatan berikutnya!\n\n— Sekretaris RT', sampul: foto[0] ? foto[0].thumb : '', foto: JSON.stringify(foto), kegiatan_id: k ? k.kegiatan_id : '', status: 'Terbit', disematkan: x[6], penulis: 'Andi Pratama', dibuat_pada: tgl + ' 21:0' + i + ':00', diperbarui_pada: tgl + ' 21:0' + i + ':00' }]);
+      });
 
     /* ---------- Perumahan 2: Bukit Hijau (contoh multi-tenant) ---------- */
     var hid2 = CC.buatTenant(sys, { nama: 'Perumahan Bukit Hijau', alamat: 'Jl. Bukit Hijau Raya No. 2', kota: 'Gowa', rt_rw: 'RT 02 / RW 07', rekening_bank: 'BRI', no_rekening: '0123-01-998877-50-1', atas_nama: 'Kas RT 02 Bukit Hijau' });

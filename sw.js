@@ -1,13 +1,13 @@
-/* WargaHub — Service Worker
+/* WargaHuma — Service Worker
    Aset statis: cache-dulu + segarkan di latar · Navigasi: jaringan-dulu, cadangan offline
    API Google Apps Script TIDAK PERNAH di-cache (data selalu dari server).
    Naikkan VERSI setiap rilis (otomatis oleh tools/build.js). */
-const VERSI = '1.0.4';
+const VERSI = '1.1.0';
 const CACHE = 'wargahub-' + VERSI;
 const ASET = ['./', './index.html', './manifest.json', './css/style.css?v=' + VERSI,
   './js/config.js?v=' + VERSI, './js/ikon.js?v=' + VERSI, './js/ekspor.js?v=' + VERSI, './js/inti.js?v=' + VERSI,
   './js/hal-dasbor.js?v=' + VERSI, './js/hal-warga.js?v=' + VERSI, './js/hal-keuangan.js?v=' + VERSI,
-  './js/hal-komunitas.js?v=' + VERSI, './js/hal-sistem.js?v=' + VERSI, './js/app.js?v=' + VERSI,
+  './js/hal-komunitas.js?v=' + VERSI, './js/hal-sistem.js?v=' + VERSI, './js/hal-ekstra.js?v=' + VERSI, './js/ai-setup.js?v=' + VERSI, './js/app.js?v=' + VERSI,
   './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

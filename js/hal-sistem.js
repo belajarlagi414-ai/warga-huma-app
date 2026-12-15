@@ -1,15 +1,9 @@
-/* WargaHub — Halaman Pengaturan: profil perumahan, pengguna & peran, template WhatsApp,
+/* WargaHuma — Halaman Pengaturan: profil perumahan, pengguna & peran, template WhatsApp,
    integrasi (Script Properties, tersamar), audit log, daftar perumahan (Super Admin) */
 (function (G) {
   'use strict';
   var sa = function () { return Sesi.peran() === 'superadmin'; };
-  /* Super Admin tanpa perumahan aktif (database baru): bagian yang butuh perumahan disembunyikan,
-     halaman langsung membuka Daftar Perumahan agar perumahan pertama bisa dibuat. */
-  var tanpaPerumahan = function () { return sa() && !(Sesi.boot && Sesi.boot.perumahan); };
-  var awal = function () { return tanpaPerumahan() ? 'tenant' : 'profil'; };
-  function pilihBagian(b) { return bagian().some(function (x) { return x.id === b; }) ? b : awal(); }
   function bagian() {
-    if (tanpaPerumahan()) return [{ id: 'tenant', label: 'Daftar Perumahan', ikon: 'grid' }, { id: 'integrasi', label: 'Integrasi & Rahasia', ikon: 'key' }];
     var b = [{ id: 'profil', label: 'Profil Perumahan', ikon: 'building' }, { id: 'pengguna', label: 'Pengguna & Peran', ikon: 'users' }, { id: 'template', label: 'Template WhatsApp', ikon: 'chat' }, { id: 'audit', label: 'Audit Log', ikon: 'history' }];
     if (sa()) b.push({ id: 'integrasi', label: 'Integrasi & Rahasia', ikon: 'key' }, { id: 'tenant', label: 'Daftar Perumahan', ikon: 'grid' });
     return b;
@@ -18,9 +12,10 @@
   Router.daftar('pengaturan', {
     judul: 'Pengaturan', kerangka: 'kartu',
     izin: function () { return Sesi.boleh(['admin', 'superadmin']); },
-    muat: function (q, st) { return muatBagian(pilihBagian(q.b || (st && st.b) || awal())); },
+    muat: function (q, st) { return muatBagian(q.b || (st && st.b) || 'profil'); },
     render: function (ctx) {
-      var st = ctx.st, b = st.b = pilihBagian(ctx.q.b || st.b || awal());
+      var st = ctx.st, b = st.b = ctx.q.b || st.b || 'profil';
+      if (!bagian().some(function (x) { return x.id === b; })) b = st.b = 'profil';
       return Promise.all(muatBagian(b).map(function (x) { return Q(x[0], x[1]); })).then(function (h) {
         if (ctx.basi()) return;
         ctx.el.innerHTML = K.kepala('Pengaturan', 'Konfigurasi profil perumahan, hak akses, template WA' + (sa() ? ', integrasi, dan multi-tenant.' : '.')) +
@@ -34,7 +29,7 @@
   function profil(ctx, st, p) {
     var w = $('#isi-set', ctx.el);
     w.innerHTML = '<form class="kartu tumpuk lega" id="f-profil"><div class="kartu-judul" style="margin:0"><div><h3 style="font-size:20px">Profil Perumahan</h3><small>Identitas lingkungan dan rekening resmi untuk tagihan iuran warga.</small></div>' + K.chip(p.status === 'Nonaktif' ? 'Nonaktif' : 'Aktif') + '</div>' +
-      '<div class="baris" style="gap:16px"><span class="logo-tanda" style="width:76px;height:76px;border-radius:50%">' + (p.logo_url ? K.logo(p.logo_url, 'border-radius:50%') : ikon('logo', 'b')) + '</span><div class="tumpuk" style="gap:6px"><b>Logo perumahan</b><span class="redup kecil">PNG/JPG maks 2 MB. Tampil di aplikasi & kwitansi.</span><span class="baris"><label class="btn kecil">' + ikon('upload', 'k') + ' Ganti logo<input type="file" accept="image/*" hidden name="logo"></label>' + (p.logo_url ? '<button class="btn kecil hantu merah" type="button" data-aksi="hapus-logo">Hapus</button>' : '') + '</span></div></div>' +
+      '<div class="baris" style="gap:16px"><span class="logo-tanda" style="width:76px;height:76px;border-radius:50%">' + (p.logo_url ? '<img alt="Logo" src="' + esc(p.logo_url) + '" style="border-radius:50%">' : ikon('logo', 'b')) + '</span><div class="tumpuk" style="gap:6px"><b>Logo perumahan</b><span class="redup kecil">PNG/JPG maks 2 MB. Tampil di aplikasi & kwitansi.</span><span class="baris"><label class="btn kecil">' + ikon('upload', 'k') + ' Ganti logo<input type="file" accept="image/*" hidden name="logo"></label>' + (p.logo_url ? '<button class="btn kecil hantu merah" type="button" data-aksi="hapus-logo">Hapus</button>' : '') + '</span></div></div>' +
       '<div class="form-grid">' + K.isian({ nama: 'nama', label: 'Nama perumahan', nilai: p.nama, wajib: true }) + K.isian({ nama: 'rt_rw', label: 'RT / RW', nilai: p.rt_rw, placeholder: 'RT 05 / RW 02' }) + K.isian({ nama: 'alamat', label: 'Alamat', nilai: p.alamat, jenis: 'textarea', penuh: true }) + K.isian({ nama: 'kota', label: 'Kota/Kabupaten', nilai: p.kota }) +
       K.isian({ nama: 'rekening_bank', label: 'Bank', nilai: p.rekening_bank, placeholder: 'Bank Mandiri' }) + K.isian({ nama: 'no_rekening', label: 'No. rekening', nilai: p.no_rekening }) + K.isian({ nama: 'atas_nama', label: 'Atas nama', nilai: p.atas_nama }) +
       K.isian({ nama: 'jatuh_tempo_hari', label: 'Jatuh tempo (tanggal)', jenis: 'number', nilai: p.jatuh_tempo_hari || 10, attr: 'min="1" max="28"', bantu: 'Tanggal jatuh tempo setiap bulan (1–28)' }) + K.isian({ nama: 'target_kepatuhan', label: 'Target kepatuhan (%)', jenis: 'number', nilai: p.target_kepatuhan || 90, attr: 'min="1" max="100"' }) + '</div>' +

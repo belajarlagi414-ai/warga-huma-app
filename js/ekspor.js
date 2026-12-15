@@ -1,5 +1,5 @@
 /* =====================================================================
-   WargaHub — EKSPOR: QR code, Excel (.xlsx), CSV, PDF (pdf-lib lokal)
+   WargaHuma — EKSPOR: QR code, Excel (.xlsx), CSV, PDF (pdf-lib lokal)
    Tanpa CDN. pdf-lib (vendor/pdf-lib.min.js, MIT) dimuat hanya saat
    pengguna menekan "Unduh PDF"/"Kwitansi".
    ===================================================================== */
@@ -205,7 +205,7 @@
             hal = doc.addPage([W, H]); nHal++; y = H - M;
             if (nHal === 1) {
               hal.drawRectangle({ x: 0, y: H - 6, width: W, height: 6, color: rgb('#1B6B3F') });
-              hal.drawText(aman(o.instansi || 'WargaHub'), { x: M, y: y - 4, size: 9, font: B, color: rgb('#1B6B3F') });
+              hal.drawText(aman(o.instansi || 'WargaHuma'), { x: M, y: y - 4, size: 9, font: B, color: rgb('#1B6B3F') });
               hal.drawText(aman(o.judul), { x: M, y: y - 26, size: 18, font: B, color: rgb('#151A17') });
               hal.drawText(aman(o.subjudul || ''), { x: M, y: y - 42, size: 9.5, font: F, color: rgb('#7A817C') });
               y -= 58;
@@ -230,7 +230,7 @@
           });
           if (o.total) { if (y < M + 30) kepala(); var x2 = M; hal.drawRectangle({ x: M, y: y - 19, width: lebarIsi, height: 19, color: rgb('#E3F3E8') }); o.total.forEach(function (v, i) { var c = o.kolom[i]; if (!c) return; if (v !== '' && v != null) { var t = aman(typeof v === 'number' ? v.toLocaleString('id-ID') : v); hal.drawText(t, { x: c.angka ? x2 + lebar[i] - 5 - B.widthOfTextAtSize(t, 8.5) : x2 + 5, y: y - 13, size: 8.5, font: B, color: rgb('#0F3D24') }); } x2 += lebar[i]; }); y -= 19; }
           if (o.catatan) { if (y < M + 40) kepala(); hal.drawText(aman(o.catatan), { x: M, y: y - 18, size: 8, font: F, color: rgb('#7A817C') }); }
-          var semua = doc.getPages(), dicetak = 'Dicetak ' + new Date().toLocaleString('id-ID') + ' - WargaHub';
+          var semua = doc.getPages(), dicetak = 'Dicetak ' + new Date().toLocaleString('id-ID') + ' - WargaHuma';
           semua.forEach(function (p, i) { p.drawText(aman(dicetak), { x: M, y: 18, size: 7.5, font: F, color: rgb('#7A817C') }); var hh = 'Hal. ' + (i + 1) + ' / ' + semua.length; p.drawText(hh, { x: W - M - F.widthOfTextAtSize(hh, 7.5), y: 18, size: 7.5, font: F, color: rgb('#7A817C') }); });
           return doc.save();
         });

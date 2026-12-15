@@ -1,5 +1,5 @@
 /* =====================================================================
-   WargaHub — LOGIKA KOMUNITAS (murni)
+   WargaHuma — LOGIKA KOMUNITAS (murni)
    Sumber: frontend/js/logika-komunitas.js → backend/Logika_Komunitas.gs
    Pengumuman, agenda, blast & antrean WhatsApp, template WA, kegiatan,
    pusat dokumen, polling, laporan lingkungan (tiket).
@@ -102,9 +102,9 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
   function cekPeranBlast(ctx, p) { if (ctx.u.peran === 'bendahara' && p.sasaran !== 'penunggak') throw CC.galat('FORBIDDEN', 'Bendahara hanya dapat mengirim blast penagihan (penunggak).'); }
   CC.aksi('wa.pratinjau', ['admin', 'sekretaris', 'bendahara'], function (ctx, p) {
     var hid = CC.perluHid(ctx); cekPeranBlast(ctx, p);
-    var d = penerimaBlast(hid, p), ph = CC.perumahan(hid);
+    var d = penerimaBlast(hid, p), optout = d.filter(function (x) { return U.ya(x.w.opt_out_wa); }).length, ph = CC.perumahan(hid);
     var contoh = d[0] ? CC.isiTemplate(U.str(p.pesan), Object.assign({ perumahan: ph.nama, link: CC.tautan('') }, d[0].vars)) : '';
-    return { jumlah: d.length, optout: 0, contoh: contoh };
+    return { jumlah: d.length - optout, optout: optout, contoh: contoh };
   });
   CC.aksi('wa.blast', ['admin', 'sekretaris', 'bendahara'], function (ctx, p) {
     var hid = CC.perluHid(ctx); cekPeranBlast(ctx, p);
@@ -140,7 +140,7 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
   CC.aksi('wa.tes', ['superadmin', 'admin'], function (ctx, p) {
     var hid = CC.perluHid(ctx);
     if (!U.hpValid(p.no)) throw CC.galat('VALIDATION', 'Nomor WA tidak valid.', { no: '08xx / 628xx' });
-    CC.antreWA([CC.barisWA(hid, { no: p.no, nama: 'Tes' }, 'Tes pesan WargaHub dari ' + CC.perumahan(hid).nama + ' (' + U.waktu() + '). Bila pesan ini sampai, integrasi WhatsApp berjalan.', { jenis: 'Notif', prioritas: 0, ref: 'tes' })]);
+    CC.antreWA([CC.barisWA(hid, { no: p.no, nama: 'Tes' }, 'Tes pesan WargaHuma dari ' + CC.perumahan(hid).nama + ' (' + U.waktu() + '). Bila pesan ini sampai, integrasi WhatsApp berjalan.', { jenis: 'Notif', prioritas: 0, ref: 'tes' })]);
     return { pesan: 'Pesan tes masuk antrean dan dikirim dalam ±1 menit.' };
   }, { tulis: true });
   CC.aksi('wa.template.list', ['superadmin', 'admin'], function (ctx) {
@@ -275,7 +275,7 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
     var ringkas = { Open: 0, Proses: 0, Selesai: 0 }; semua.forEach(function (x) { ringkas[x.status] = (ringkas[x.status] || 0) + 1; });
     var rows = semua.filter(function (x) { return (!p.status || x.status === p.status) && (!p.kategori || x.kategori === p.kategori); })
       .sort(function (a, b) { return String(b.dibuat_pada).localeCompare(String(a.dibuat_pada)); })
-      .map(function (x) { var w = wg[x.pelapor_warga_id]; return { tiket_id: x.tiket_id, kode: '#' + x.tiket_id.slice(-6), judul: x.judul, kategori: x.kategori, deskripsi: x.deskripsi, lokasi: x.lokasi, status: x.status, pelapor: w ? w.nama : x.pelapor_warga_id ? '-' : 'Pengurus', rumah: CC.labelRumah(rm[x.rumah_id]), ada_foto: !!x.url_foto, ada_foto_tindak: !!x.url_foto_tindak, ditangani_oleh: x.ditangani_oleh, catatan: x.catatan, dibuat_pada: x.dibuat_pada, diperbarui_pada: x.diperbarui_pada }; });
+      .map(function (x) { var w = wg[x.pelapor_warga_id]; return { tiket_id: x.tiket_id, kode: '#' + x.tiket_id.slice(-6), judul: x.judul, kategori: x.kategori, deskripsi: x.deskripsi, lokasi: x.lokasi, status: x.status, pelapor: w ? w.nama : x.pelapor_warga_id ? '-' : 'Pengurus', rumah: CC.labelRumah(rm[x.rumah_id]), ada_foto: !!x.url_foto, ditangani_oleh: x.ditangani_oleh, catatan: x.catatan, dibuat_pada: x.dibuat_pada, diperbarui_pada: x.diperbarui_pada }; });
     return { rows: rows, ringkas: ringkas };
   });
   CC.aksi('tiket.simpan', ['warga', 'admin', 'sekretaris', 'petugas'], function (ctx, p) {
@@ -286,27 +286,84 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
       if (!/^data:image\//.test(p.foto.dataUrl)) throw CC.galat('VALIDATION', 'Foto harus berupa gambar.', { foto: 'Gambar' });
       foto = CC.env.simpanBerkas(p.foto, hid, ['Foto Laporan'], { nama: id }).ref;
     }
-    db().insert('Laporan', [{ tiket_id: id, housing_id: hid, pelapor_warga_id: ws.w ? ws.w.warga_id : '', rumah_id: ws.r ? ws.r.rumah_id : '', judul: U.str(p.judul), kategori: CC.KATEGORI_TIKET.indexOf(p.kategori) >= 0 ? p.kategori : 'Lainnya', deskripsi: U.str(p.deskripsi), url_foto: foto, lokasi: U.str(p.lokasi), status: 'Open', ditangani_oleh: '', catatan: '', dibuat_pada: U.waktu(), diperbarui_pada: U.waktu(), url_foto_tindak: '' }]);
+    db().insert('Laporan', [{ tiket_id: id, housing_id: hid, pelapor_warga_id: ws.w ? ws.w.warga_id : '', rumah_id: ws.r ? ws.r.rumah_id : '', judul: U.str(p.judul), kategori: CC.KATEGORI_TIKET.indexOf(p.kategori) >= 0 ? p.kategori : 'Lainnya', deskripsi: U.str(p.deskripsi), url_foto: foto, lokasi: U.str(p.lokasi), status: 'Open', ditangani_oleh: '', catatan: '', dibuat_pada: U.waktu(), diperbarui_pada: U.waktu() }]);
     return { tiket_id: id, pesan: 'Laporan terkirim dengan nomor #' + id.slice(-6) + '. Pengurus akan menindaklanjuti.' };
   }, { tulis: true });
   CC.aksi('tiket.status', ['superadmin', 'admin', 'petugas'], function (ctx, p) {
     var hid = CC.perluHid(ctx), x = CC.milik('Laporan', p.tiket_id, hid), st = U.str(p.status);
     if (['Open', 'Proses', 'Selesai'].indexOf(st) < 0) throw CC.galat('VALIDATION', 'Status tidak valid.');
-    var adaFoto = !!(p.foto && p.foto.dataUrl);
-    if (st === x.status && !U.str(p.catatan) && !adaFoto) return { pesan: 'Tidak ada perubahan.' };
-    var patch = { status: st, ditangani_oleh: ctx.u.nama, catatan: U.str(p.catatan) || x.catatan, diperbarui_pada: U.waktu() };
-    /* foto bukti penanganan (eviden) — opsional, disimpan privat di Drive seperti foto laporan */
-    if (adaFoto) {
-      if (!/^data:image\//.test(p.foto.dataUrl)) throw CC.galat('VALIDATION', 'Foto bukti harus berupa gambar.', { foto: 'Gambar' });
-      if (!CC.env.demo && !('url_foto_tindak' in x)) throw CC.galat('VALIDATION', 'Kolom url_foto_tindak belum ada di tab Laporan. Jalankan fungsi setup di editor Apps Script, lalu coba lagi.');
-      patch.url_foto_tindak = CC.env.simpanBerkas(p.foto, hid, ['Foto Laporan'], { nama: x.tiket_id + '-penanganan' }).ref;
-    }
-    db().update('Laporan', x.tiket_id, patch);
+    if (st === x.status && !U.str(p.catatan)) return { pesan: 'Tidak ada perubahan.' };
+    db().update('Laporan', x.tiket_id, { status: st, ditangani_oleh: ctx.u.nama, catatan: U.str(p.catatan) || x.catatan, diperbarui_pada: U.waktu() });
     var w = x.pelapor_warga_id ? db().get('Warga', x.pelapor_warga_id) : null;
-    var cat = U.str(p.catatan) ? 'Catatan: ' + U.str(p.catatan) : '';
-    if (adaFoto) cat = (cat ? cat + '\n' : '') + 'Foto bukti penanganan dapat dilihat di aplikasi.';
-    if (w && st !== x.status) CC.kirimKejadian(hid, 'StatusLaporan', CC.tujuanWarga(w), { nama: w.nama, judul: x.judul, kode: '#' + x.tiket_id.slice(-6), status: st, catatan: cat });
-    return { pesan: 'Status laporan menjadi ' + st + (adaFoto ? ' · foto bukti tersimpan' : '') + (w && st !== x.status ? '. Pelapor diberi tahu lewat WhatsApp.' : '.') };
+    if (w && st !== x.status) CC.kirimKejadian(hid, 'StatusLaporan', CC.tujuanWarga(w), { nama: w.nama, judul: x.judul, kode: '#' + x.tiket_id.slice(-6), status: st, catatan: U.str(p.catatan) ? 'Catatan: ' + U.str(p.catatan) : '' });
+    return { pesan: 'Status laporan menjadi ' + st + (w ? '. Pelapor diberi tahu lewat WhatsApp.' : '.') };
   }, { tulis: true });
   CC.aksi('tiket.hapus', ['admin'], function (ctx, p) { var x = CC.milik('Laporan', p.tiket_id, CC.perluHid(ctx)); db().hapus('Laporan', x.tiket_id); return { ok: true }; }, { tulis: true });
+});
+
+/* =====================================================================
+   v1.1 — BERITA & DOKUMENTASI KEGIATAN WARGA
+   Pengurus (admin/sekretaris) menulis berita seputar kegiatan warga lengkap
+   dengan foto (galeri), boleh ditautkan ke kegiatan. Semua peran bisa membaca;
+   draf hanya terlihat pengurus. Foto disimpan di Drive (tautan baca-saja).
+   ===================================================================== */
+(CC._modul = CC._modul || []).push(function () {
+  var U = CC.u, db = function () { return CC.env.db; };
+  var TULIS = ['superadmin', 'admin', 'sekretaris'], PENGURUS = CC.R.PENGURUS, SEMUA = CC.R.SEMUA;
+  CC.KATEGORI_BERITA = ['Berita Warga', 'Dokumentasi Kegiatan', 'Prestasi', 'Info Lingkungan', 'Sosial & Duka'];
+  var MAKS_FOTO = 12;
+
+  function fotoDari(x) { try { var a = JSON.parse(x.foto || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function bolehLihat(ctx, x) { return x.status !== 'Draf' || PENGURUS.indexOf(ctx.u.peran) >= 0; }
+  function ringkas(x, kg) {
+    var f = fotoDari(x), k = x.kegiatan_id ? kg[x.kegiatan_id] : null;
+    return { berita_id: x.berita_id, judul: x.judul, kategori: x.kategori, ringkasan: x.ringkasan || U.potong(String(x.isi || '').replace(/\s+/g, ' '), 160), sampul: x.sampul || (f[0] ? f[0].thumb || f[0].url : ''),
+      jumlah_foto: f.length, status: x.status || 'Terbit', disematkan: U.ya(x.disematkan), penulis: x.penulis, tanggal: x.dibuat_pada, kegiatan: k ? { kegiatan_id: k.kegiatan_id, judul: k.judul } : null };
+  }
+
+  CC.aksi('berita.list', SEMUA, function (ctx, p) {
+    var hid = CC.perluHid(ctx), q = U.str(p.q).toLowerCase(), kg = CC.peta(CC.semua('Kegiatan', hid), 'kegiatan_id');
+    var semua = CC.semua('Berita', hid).filter(function (x) { return bolehLihat(ctx, x); });
+    var rows = semua.filter(function (x) { return (!p.kategori || x.kategori === p.kategori) && (!q || (x.judul + ' ' + x.isi).toLowerCase().indexOf(q) >= 0); })
+      .sort(function (a, b) { return (U.ya(b.disematkan) - U.ya(a.disematkan)) || String(b.dibuat_pada).localeCompare(String(a.dibuat_pada)); })
+      .map(function (x) { return ringkas(x, kg); });
+    var hitung = {}; semua.forEach(function (x) { hitung[x.kategori] = (hitung[x.kategori] || 0) + 1; });
+    return { rows: rows, kategori: CC.KATEGORI_BERITA, hitung: hitung, kegiatan: PENGURUS.indexOf(ctx.u.peran) >= 0 ? CC.semua('Kegiatan', hid).sort(function (a, b) { return String(b.tanggal).localeCompare(String(a.tanggal)); }).slice(0, 40).map(function (k) { return { kegiatan_id: k.kegiatan_id, judul: k.judul, tanggal: k.tanggal }; }) : [] };
+  });
+
+  CC.aksi('berita.detail', SEMUA, function (ctx, p) {
+    var hid = CC.perluHid(ctx), x = CC.milik('Berita', p.berita_id, hid);
+    if (!bolehLihat(ctx, x)) throw CC.galat('NOT_FOUND', 'Berita tidak ditemukan.');
+    var kg = CC.peta(CC.semua('Kegiatan', hid), 'kegiatan_id'), o = ringkas(x, kg);
+    o.isi = x.isi; o.foto = fotoDari(x); o.diperbarui_pada = x.diperbarui_pada;
+    return o;
+  });
+
+  CC.aksi('berita.simpan', TULIS, function (ctx, p) {
+    var hid = CC.perluHid(ctx);
+    CC.wajib(p, ['judul', 'isi']);
+    var data = { judul: U.potong(U.str(p.judul), 150), kategori: CC.KATEGORI_BERITA.indexOf(p.kategori) >= 0 ? p.kategori : CC.KATEGORI_BERITA[0], ringkasan: U.potong(U.str(p.ringkasan), 300), isi: U.str(p.isi).slice(0, 20000),
+      kegiatan_id: U.str(p.kegiatan_id), status: p.status === 'Draf' ? 'Draf' : 'Terbit', disematkan: U.ya(p.disematkan) ? 'Ya' : 'Tidak', diperbarui_pada: U.waktu() };
+    if (data.kegiatan_id) CC.milik('Kegiatan', data.kegiatan_id, hid);
+    var lama = p.berita_id ? CC.milik('Berita', p.berita_id, hid) : null, foto = lama ? fotoDari(lama) : [];
+    var hapus = [].concat(p.hapus_foto || []); if (hapus.length) foto = foto.filter(function (f) { return hapus.indexOf(f.url) < 0; });
+    var baru = (p.foto_baru || []).filter(function (f) { return f && f.dataUrl; });
+    if (foto.length + baru.length > MAKS_FOTO) throw CC.galat('VALIDATION', 'Maksimal ' + MAKS_FOTO + ' foto per berita.');
+    baru.forEach(function (f) {
+      if (!/^data:image\/(png|jpe?g|webp);base64,/.test(f.dataUrl)) throw CC.galat('VALIDATION', 'Foto harus JPG, PNG, atau WEBP.');
+      var b = CC.env.simpanBerkas(f, hid, ['Berita', String(U.now().getFullYear())], { publik: true, nama: f.nama });
+      foto.push({ url: b.url, thumb: b.thumb || b.url, nama: U.potong(f.nama || 'foto', 80) });
+    });
+    data.foto = JSON.stringify(foto);
+    var sampulIdx = Math.max(0, Math.min(foto.length - 1, U.num(p.sampul_idx)));
+    data.sampul = foto.length ? (foto[sampulIdx].thumb || foto[sampulIdx].url) : '';
+    if (lama) { db().update('Berita', lama.berita_id, data); CC.audit(ctx, 'UBAH_BERITA', 'Berita', lama.berita_id, { judul: lama.judul, status: lama.status }, { judul: data.judul, status: data.status }); return { berita_id: lama.berita_id, pesan: 'Berita diperbarui.' }; }
+    data.berita_id = U.id('BRT'); data.housing_id = hid; data.penulis = ctx.u.nama; data.dibuat_pada = U.waktu();
+    db().insert('Berita', [data]);
+    CC.audit(ctx, 'TAMBAH_BERITA', 'Berita', data.berita_id, null, { judul: data.judul, kategori: data.kategori, foto: foto.length });
+    return { berita_id: data.berita_id, pesan: data.status === 'Draf' ? 'Draf berita disimpan.' : 'Berita diterbitkan.' };
+  }, { tulis: true });
+
+  CC.aksi('berita.sematkan', TULIS, function (ctx, p) { var x = CC.milik('Berita', p.berita_id, CC.perluHid(ctx)); db().update('Berita', x.berita_id, { disematkan: U.ya(x.disematkan) ? 'Tidak' : 'Ya' }); return { disematkan: !U.ya(x.disematkan) }; }, { tulis: true });
+  CC.aksi('berita.hapus', TULIS, function (ctx, p) { var x = CC.milik('Berita', p.berita_id, CC.perluHid(ctx)); db().hapus('Berita', x.berita_id); CC.audit(ctx, 'HAPUS_BERITA', 'Berita', x.berita_id, { judul: x.judul }, null); return { pesan: 'Berita dihapus. Foto tetap tersimpan di Google Drive.' }; }, { tulis: true });
 });

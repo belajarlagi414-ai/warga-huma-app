@@ -1,5 +1,5 @@
 /* =====================================================================
-   WargaHub — ADAPTOR MODE DEMO (peramban & uji Node)
+   WargaHuma — ADAPTOR MODE DEMO (peramban & uji Node)
    Menjalankan logika murni (logika-*.js) tanpa server: database di memori
    (+ localStorage), kunci transaksi dengan rollback, HMAC SHA-256 sinkron,
    latensi buatan 84–140 ms, dan simulasi pengiriman WhatsApp.
@@ -141,6 +141,16 @@
     samarkan: function (v) { v = String(v || ''); return !v ? '' : v.length <= 8 ? '••••••' : v.slice(0, 4) + '••••••' + v.slice(-3); },
     appUrl: function () { try { return G.location ? G.location.href.split('#')[0].split('?')[0] : ''; } catch (e) { return ''; } },
     nq: function (n) { antre += (n || 1); },
+    /* v1.1: AI tiruan — membaca "bukti" sesuai tagihan (petunjuk) agar alur lunas otomatis bisa dicoba */
+    ai: function (prompt, opsi) {
+      var st = aiStatusDemo(); if (!st.siap) { var e = new Error('Belum ada penyedia AI aktif dengan kunci API.'); e.percobaan = []; throw e; }
+      var pt = (opsi && opsi.petunjuk) || {}, d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+      var rek = String(pt.rekening || '').replace(/[^\d]/g, '');
+      return { data: { bukti_transfer: true, berhasil: true, nominal: pt.total || (50 + Math.floor(rand() * 20)) * 5000, tanggal: d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()), jam: pad(d.getHours()) + ':' + pad(d.getMinutes()),
+        bank_pengirim: 'BCA', nama_pengirim: pt.nama || 'Warga', bank_tujuan: 'BSI', rekening_tujuan: rek ? '****' + rek.slice(-4) : '', nama_penerima: pt.atas_nama || '', no_referensi: 'DEMO' + hexAcak(10).toUpperCase(), berita: 'Iuran', keyakinan: 0.94 },
+        penyedia: st.penyedia[0] || 'Simulasi', model: 'simulasi-demo', ms: 900, percobaan: [] };
+    },
+    aiStatus: function () { return aiStatusDemo(); },
     lock: function (fn) {
       jurnal = [];
       try { var r = fn(); jurnal = null; return r; }
@@ -149,6 +159,44 @@
     log: function (s) { if (G.console) console.warn(s); }
   };
   var antre = 0;
+
+  /* ---------- v1.1: tiruan modul Penyedia AI (skill setup-ai-api) untuk mode demo ---------- */
+  var AI_KATALOG = { kebutuhan: 'gambar', urutan: ['gemini', 'groq', 'openrouter', 'mistral'], preset: {
+    gemini: { penyedia: 'Google Gemini', jenis: 'gemini', endpoint: 'https://generativelanguage.googleapis.com/v1beta', kunciUrl: 'https://aistudio.google.com/apikey', batas: 'Paket gratis AI Studio: cek kuota harian di aistudio.google.com', model: [{ id: 'gemini-flash-latest', ket: 'Flash terbaru (alias, ikut diperbarui Google)', gambar: true }, { id: 'gemini-flash-lite-latest', ket: 'Flash-Lite terbaru (alias) — paling hemat & cepat', gambar: true }, { id: 'gemini-3.5-flash', ket: 'Gemini 3.5 Flash (versi tetap)', gambar: true }] },
+    groq: { penyedia: 'Groq', jenis: 'openai', endpoint: 'https://api.groq.com/openai/v1', kunciUrl: 'https://console.groq.com/keys', batas: 'Cek batas per menit/hari di console.groq.com', model: [{ id: 'qwen/qwen3.8-27b', ket: 'Qwen 3.8 27B — teks + gambar (preview)', gambar: true }, { id: 'llama-3.3-70b-versatile', ket: 'Llama 3.3 70B — teks saja', gambar: false }] },
+    openrouter: { penyedia: 'OpenRouter', jenis: 'openai', endpoint: 'https://openrouter.ai/api/v1', kunciUrl: 'https://openrouter.ai/settings/keys', batas: 'Model gratis (:free) dibatasi per hari; cek openrouter.ai/models', model: [{ id: 'openrouter/free', ket: 'Router model gratis — teks + gambar', gambar: true, gratis: true }] },
+    mistral: { penyedia: 'Mistral', jenis: 'openai', endpoint: 'https://api.mistral.ai/v1', kunciUrl: 'https://console.mistral.ai/api-keys', batas: 'Cek batas paket di console.mistral.ai', model: [{ id: 'mistral-small-latest', ket: 'Mistral Small terbaru — teks + gambar, hemat', gambar: true }, { id: 'open-mistral-nemo', ket: 'Mistral Nemo — teks saja', gambar: false }] } } };
+  function presetDari(ep) { ep = String(ep || ''); return /generativelanguage/.test(ep) ? 'gemini' : /groq/.test(ep) ? 'groq' : /openrouter/.test(ep) ? 'openrouter' : /mistral/.test(ep) ? 'mistral' : 'lain'; }
+  function aiSeedDemo() {
+    if (DB.all('Pengaturan_AI').length) return;
+    DB.insert('Pengaturan_AI', AI_KATALOG.urutan.map(function (k, i) { var p = AI_KATALOG.preset[k]; return { ID_AI: 'AI-00' + (i + 1), Penyedia: p.penyedia, Model: p.model[0].id, Urutan_Prioritas: i + 1, Status_Aktif: 'Aktif', Batas_Harian_Catatan: p.batas, Jenis_API: p.jenis, Endpoint: p.endpoint, Diperbarui: CC.u.waktu() }; }));
+    mem.props['AI_KEY_AI-001'] = 'AIzaDEMO-kunci-simulasi-001';
+  }
+  function aiDaftarDemo() { return DB.all('Pengaturan_AI').map(function (r) { return { id: r.ID_AI, penyedia: r.Penyedia, model: r.Model, urutan: +r.Urutan_Prioritas || 99, aktif: r.Status_Aktif === 'Aktif', jenis: r.Jenis_API === 'gemini' ? 'gemini' : 'openai', endpoint: r.Endpoint, preset: presetDari(r.Endpoint), batas: r.Batas_Harian_Catatan || '', punyaKunci: !!mem.props['AI_KEY_' + r.ID_AI] }; }).sort(function (a, b) { return a.urutan - b.urutan; }); }
+  function aiStatusDemo() { var s = aiDaftarDemo().filter(function (p) { return p.aktif && p.punyaKunci; }); return { siap: s.length > 0, penyedia: s.map(function (p) { return p.penyedia + ' · ' + p.model + ' (simulasi)'; }) }; }
+  function okE(d, m) { return { success: true, data: d === undefined ? null : d, message: m || '' }; }
+  function gagalE(m) { return { success: false, data: null, message: m }; }
+  function pasangAiDemo() {
+    var SA = ['superadmin'], samar = CC.env.samarkan;
+    CC.aksi('ai.list', SA, function () { return okE(aiDaftarDemo().map(function (p) { return Object.assign({}, p, { kunci: samar(mem.props['AI_KEY_' + p.id]), hariIni: 0, berhasil: 0, gagal: 0, rataMs: 0, errTerakhir: '', dingin: false, kunciUrl: (AI_KATALOG.preset[p.preset] || {}).kunciUrl || '' }); })); });
+    CC.aksi('ai.katalog', SA, function () { return okE(AI_KATALOG); });
+    CC.aksi('ai.model', SA, function (ctx, d) { var p = aiDaftarDemo().filter(function (x) { return x.id === d.id; })[0]; if (!p) return gagalE('Penyedia tidak ditemukan.'); return okE({ id: p.id, penyedia: p.penyedia, model: p.model, kebutuhan: 'gambar', rekomendasi: (AI_KATALOG.preset[p.preset] || { model: [] }).model, langsung: null, diambil: '', galat: d.muat || d.segar ? 'Mode demo: daftar model langsung dari penyedia tidak dimuat' : '' }); });
+    CC.aksi('ai.simpan', SA, function (ctx, d) {
+      return CC.env.lock(function () {
+        if (d.urutanIds) { d.urutanIds.forEach(function (id, i) { if (DB.get('Pengaturan_AI', id)) DB.update('Pengaturan_AI', id, { Urutan_Prioritas: i + 1 }); }); return okE(null, 'Urutan prioritas disimpan.'); }
+        if (d.id && d.hanyaModel) { if (!/^[\w.:\/@+~-]{2,120}$/.test(String(d.model || ''))) return gagalE('ID model tidak valid.'); DB.update('Pengaturan_AI', d.id, { Model: d.model }); return okE({ id: d.id, model: d.model }, 'Model disimpan: ' + d.model + '.'); }
+        var pre = AI_KATALOG.preset[d.preset] || null, rec = { Penyedia: d.penyedia || (pre && pre.penyedia), Model: d.model || (pre && pre.model[0].id), Status_Aktif: d.aktif === false ? 'Nonaktif' : 'Aktif', Jenis_API: d.jenis || (pre && pre.jenis) || 'openai', Endpoint: d.endpoint || (pre && pre.endpoint) || '', Batas_Harian_Catatan: d.batas || '' };
+        if (!rec.Penyedia || !rec.Model) return gagalE('Nama penyedia dan model wajib diisi.');
+        if (!/^https:\/\//.test(rec.Endpoint)) return gagalE('Endpoint harus diawali https://');
+        if (d.id) { DB.update('Pengaturan_AI', d.id, rec); return okE({ id: d.id }, 'Penyedia AI diperbarui.'); }
+        rec.ID_AI = 'AI-' + ('00' + (DB.all('Pengaturan_AI').length + 1)).slice(-3); rec.Urutan_Prioritas = DB.all('Pengaturan_AI').length + 1; DB.insert('Pengaturan_AI', [rec]);
+        return okE({ id: rec.ID_AI }, 'Penyedia AI ditambahkan. Isi kunci API-nya.');
+      });
+    });
+    CC.aksi('ai.kunci', SA, function (ctx, d) { var v = String(d.nilai || '').trim(); if (v === '__HAPUS__') { delete mem.props['AI_KEY_' + d.id]; tandaiUbah(); return okE({ id: d.id, ada: false, samar: '' }, 'Kunci API dihapus.'); } if (!v || /\s/.test(v)) return gagalE('Format kunci API tidak valid (tanpa spasi).'); mem.props['AI_KEY_' + d.id] = v; tandaiUbah(); return okE({ id: d.id, ada: true, samar: samar(v) }, 'Kunci API tersimpan (mode demo: hanya di peramban ini).'); });
+    CC.aksi('ai.hapus', SA, function (ctx, d) { return CC.env.lock(function () { DB.hapus('Pengaturan_AI', d.id); delete mem.props['AI_KEY_' + d.id]; return okE(null, 'Penyedia dihapus beserta kunci API-nya.'); }); });
+    CC.aksi('ai.uji', SA, function (ctx, d) { var p = aiDaftarDemo().filter(function (x) { return x.id === d.id; })[0]; if (!p) return gagalE('Penyedia tidak ditemukan.'); if (!p.punyaKunci) return gagalE('Kunci API belum diisi.'); return okE({ ms: 850, model: d.model || p.model }, p.penyedia + ' · ' + (d.model || p.model) + ' tersambung (simulasi demo, 850 ms).'); });
+  }
 
   /* ---------- Simulasi pengiriman WA (pengganti pemicu 1 menit) ---------- */
   function kurasWA(maks) {
@@ -188,10 +236,10 @@
     siap: false,
     mulai: function () {
       if (Demo.siap) return;
-      CC.muatModul();
+      CC.muatModul(); pasangAiDemo();
       if (!muatLokal()) {
         Object.keys(CC.TABEL).forEach(tabel);
-        CC.env.lock(function () { CC.seedContoh({ sandi: 'demo1234' }); });
+        CC.env.lock(function () { CC.seedContoh({ sandi: 'demo1234' }); aiSeedDemo(); });
         simpanLokal();
       }
       Demo.siap = true;

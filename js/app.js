@@ -1,11 +1,11 @@
 /* =====================================================================
-   WargaHub — APP: boot, layar masuk/daftar/lupa sandi, kerangka (sidebar,
+   WargaHuma — APP: boot, layar masuk/daftar/lupa sandi, kerangka (sidebar,
    topbar, navigasi bawah HP, FAB), pencarian Ctrl K, lonceng notifikasi,
    pemilih perumahan (Super Admin), pasang PWA, service worker, polling adaptif.
    ===================================================================== */
 (function (G) {
   'use strict';
-  var NAMA_APP = 'WargaHub';
+  var NAMA_APP = 'WargaHuma';
   var akarApp = function () { return $('#app'); };
   var pasangPrompt = null;
 
@@ -14,7 +14,7 @@
   function siapkanDemo() {
     if (!MODE_DEMO) return Promise.resolve();
     var v = (document.querySelector('script[src*="app.js"]') || {}).src || ''; v = (v.match(/\?v=[^&]+/) || [''])[0];
-    return ['logika-inti', 'logika-warga', 'logika-keuangan', 'logika-komunitas', 'logika-dasbor', 'logika-seed', 'demo'].reduce(function (p, f) { return p.then(function () { return muatSkrip('./js/' + f + '.js' + v); }); }, Promise.resolve())
+    return ['logika-inti', 'logika-warga', 'logika-keuangan', 'logika-komunitas', 'logika-dasbor', 'logika-seed', 'logika-ai', 'demo'].reduce(function (p, f) { return p.then(function () { return muatSkrip('./js/' + f + '.js' + v); }); }, Promise.resolve())
       .then(function () { DemoServer.mulai(); });
   }
 
@@ -26,12 +26,13 @@
         var r = Router.parse();
         if (r.id === 'cek') return App.layarCek(r.q.k);
         var bootLama = Sesi.token && Sesi.bootTersimpan();
+        if (Sesi.token && bootLama && bootLama.me && bootLama.me.wajibGanti) return Sesi.muatBoot().then(function (b) { if (b.me.wajibGanti) App.layarGantiSandi(); else { App.pasangShell(); Router.tampilkan(); } }, function (er) { App.layarMasuk(er.code === 'JARINGAN' ? er.message : ''); });
         if (Sesi.token && bootLama) {                                   // F5 tanpa menunggu: gambar dari boot tersimpan
           Sesi.terapkanBoot(bootLama); Data.pulihkanSesi(); App.pasangShell(); Router.tampilkan();
           API.panggil('auth.boot', {}, { diam: true }).then(function (b) { if (hashData(b) !== hashData(bootLama)) { Sesi.terapkanBoot(b); App.perbaruiShell(); } }).catch(function (er) { if (er.code === 'AUTH_REQUIRED') Sesi.berakhir(er.message); });
           return;
         }
-        if (Sesi.token) return Sesi.muatBoot().then(function () { App.pasangShell(); Router.tampilkan(); }, function (er) { App.layarMasuk(er.code === 'JARINGAN' ? er.message : ''); });
+        if (Sesi.token) return Sesi.muatBoot().then(function (b) { if (b.me.wajibGanti) return App.layarGantiSandi(); App.pasangShell(); Router.tampilkan(); }, function (er) { App.layarMasuk(er.code === 'JARINGAN' ? er.message : ''); });
         App.layarMasuk();
       }).catch(function (er) { akarApp().innerHTML = '<div class="layar-masuk"><div class="kartu" style="max-width:420px">' + K.kosong('offline', 'Aplikasi gagal dimuat', er.message, '<button class="btn utama" onclick="location.reload()">Muat ulang</button>') + '</div></div>'; });
     },
@@ -86,6 +87,7 @@
         Sesi.simpan(res.data.token, res.data.me);
         var boot = res.sesudah && res.sesudah[0];
         var lanjut = function () {
+          if (Sesi.me && Sesi.me.wajibGanti) { App.layarGantiSandi(sandi); return; }
           App.pasangShell();
           var tujuan = ''; try { tujuan = sessionStorage.getItem('wh_tujuan') || ''; sessionStorage.removeItem('wh_tujuan'); } catch (e) { }
           if (tujuan && tujuan !== location.hash) location.hash = tujuan; else Router.tampilkan();
@@ -137,6 +139,37 @@
       });
     },
 
+    /* ---------------- v1.1: wajib ganti sandi awal (akun kolektif / reset pengurus) ---------------- */
+    layarGantiSandi: function (sandiLama) {
+      if (!Sesi.me) return App.layarMasuk();
+      if ($('#f-ganti-awal')) return;
+      document.title = 'Buat kata sandi baru · ' + NAMA_APP;
+      var me = Sesi.me;
+      akarApp().innerHTML = '<div class="layar-masuk"><div class="kartu" style="width:min(480px,100%);padding:28px"><div class="logo" style="padding:0 0 14px"><span class="logo-tanda">' + ikon('logo') + '</span><span>' + NAMA_APP + '</span></div>' +
+        '<form class="tumpuk lega" id="f-ganti-awal" novalidate><div><h2>Halo, ' + esc(me.nama.split(' ')[0]) + '! Buat kata sandi baru</h2><p class="redup" style="margin-top:6px">Akun Anda dibuat pengurus dengan sandi awal. Demi keamanan, ganti dengan kata sandi pilihan Anda sebelum melanjutkan.</p></div>' +
+        '<div class="catatan">' + ikon('shield-check') + '<span>Minimal 8 karakter dan tidak boleh <b>12345678</b>. Gunakan gabungan huruf dan angka yang mudah Anda ingat.</span></div>' +
+        K.isian({ nama: 'baru', label: 'Kata sandi baru', jenis: 'password', wajib: true, attr: 'autocomplete="new-password" minlength="8"' }) +
+        K.isian({ nama: 'ulang', label: 'Ulangi kata sandi baru', jenis: 'password', wajib: true, attr: 'autocomplete="new-password" minlength="8"' }) +
+        '<label class="cek"><input type="checkbox" id="lihat-baru"> Tampilkan kata sandi</label>' +
+        '<button class="btn utama blok" type="submit">' + ikon('check') + ' Simpan &amp; lanjutkan</button><button class="btn hantu blok" type="button" id="batal-ganti">' + ikon('logout') + ' Keluar</button></form></div></div>';
+      var f = $('#f-ganti-awal');
+      $('#lihat-baru').onchange = function () { var t = this.checked ? 'text' : 'password'; $$('input[type=password],input[name=baru],input[name=ulang]', f).forEach(function (i) { i.type = t; }); };
+      $('#batal-ganti').onclick = function () { Sesi.hapus(); history.replaceState(null, '', '#/'); App.layarMasuk(); };
+      f.addEventListener('submit', function (e) {
+        e.preventDefault(); var v = ambilForm(f), btn = $('[type=submit]', f);
+        $$('.isian.salah', f).forEach(function (x) { x.classList.remove('salah'); });
+        if (String(v.baru).length < 8) return tandaiGalat(f, new ApiError('VALIDATION', 'Kata sandi baru minimal 8 karakter.', { baru: 'Minimal 8 karakter' }));
+        if (v.baru !== v.ulang) return tandaiGalat(f, new ApiError('VALIDATION', 'Ulangi kata sandi dengan sama persis.', { ulang: 'Tidak sama' }));
+        setSibuk(btn, true);
+        T('auth.gantiSandi', { lama: sandiLama || '', baru: v.baru, ulang: v.ulang }, { sesudah: [['auth.boot', {}]] }).then(function (r) {
+          var b = Data.c[Data.kunci('auth.boot', {})];
+          var lanjut = function () { App.pasangShell(); Router.tampilkan(); UI.toast(r.pesan); };
+          if (b && b.d && !b.d.me.wajibGanti) { Sesi.terapkanBoot(b.d); lanjut(); } else Sesi.muatBoot().then(lanjut);
+        }, function (er) { setSibuk(btn, false); tandaiGalat(f, er); });
+      });
+      if (G.innerWidth > 640) setTimeout(function () { var i = $('[name=baru]', f); if (i) i.focus(); }, 50);
+    },
+
     /* ---------------- Verifikasi kwitansi publik (pindai QR) ---------------- */
     layarCek: function (kode) {
       document.title = 'Cek Kwitansi · ' + NAMA_APP;
@@ -156,7 +189,7 @@
     pasangShell: function () {
       var b = Sesi.boot, ph = b.perumahan || {}, me = b.me, pengurus = ['superadmin', 'admin', 'bendahara', 'sekretaris'].indexOf(me.peran) >= 0;
       akarApp().innerHTML = '<div class="shell">' +
-        '<aside class="sidebar" aria-label="Navigasi utama"><a class="logo" href="#/' + b.beranda + '"><span class="logo-tanda">' + (ph.logo_url ? K.logo(ph.logo_url) : ikon('logo')) + '</span><span>' + NAMA_APP + '</span></a>' +
+        '<aside class="sidebar" aria-label="Navigasi utama"><a class="logo" href="#/' + b.beranda + '"><span class="logo-tanda">' + (ph.logo_url ? '<img alt="" src="' + esc(ph.logo_url) + '">' : ikon('logo')) + '</span><span>' + NAMA_APP + '</span></a>' +
         '<div class="menu-grup">Menu</div><nav class="menu" id="menu-utama"></nav><div class="menu-grup">Umum</div><nav class="menu" id="menu-umum"></nav>' +
         '<div class="promo" id="promo"><span class="ikon-kotak" style="background:rgba(255,255,255,.12);color:#fff;width:40px;height:40px">' + ikon('phone') + '</span><h4>Pasang ' + NAMA_APP + ' di HP</h4><p>Kelola iuran &amp; info warga lebih cepat dari layar utama.</p><button class="btn kecil" type="button" data-pasang>Pasang</button></div></aside>' +
         '<div class="utama"><div class="panel">' + (MODE_DEMO ? '<div class="pita-demo">' + ikon('info', 'k') + '<span>Mode demo — data contoh tersimpan di peramban ini.</span><button type="button" id="reset-demo">Atur ulang data demo</button></div>' : '') +
@@ -198,41 +231,30 @@
     },
     pasangPerilaku: function () {
       var rd = $('#reset-demo'); if (rd) rd.onclick = function () { UI.konfirmasi('Atur ulang data demo?', 'Semua perubahan di mode demo akan dihapus dan data contoh dibuat ulang.', { ya: 'Atur ulang', bahaya: true }).then(function (y) { if (y) { DemoServer.reset(); Sesi.hapus(); location.reload(); } }); };
-      /* Pendengar tingkat dokumen cukup dipasang SEKALI. pasangShell dipanggil ulang setiap kali
-         perumahan dibuat/diganti/disimpan; tanpa penjaga ini klik "Keluar" memunculkan konfirmasi bertumpuk. */
-      if (!App._dokumenSiap) {
-        App._dokumenSiap = true;
-        document.addEventListener('click', function (e) {
-          var k = e.target.closest('[data-keluar]'); if (k) { e.preventDefault(); App.keluar(); return; }
-          if (e.target.closest('[data-pasang]')) { App.pasangPwa(); return; }
-          if (e.target.closest('[data-menu-hp]')) { App.menuHp(); }
-        });
-        /* prefetch niat: kursor/jari mendekati menu */
-        var niat = {};
-        ['mouseover', 'touchstart', 'focusin'].forEach(function (ev) {
-          document.addEventListener(ev, function (e) {
-            var a = e.target.closest && e.target.closest('a[href^="#/"]'); if (!a) return;
-            var h = a.getAttribute('href').slice(2), id = h.split(/[?\/]/)[0], d = Halaman[id], q = {};
-            (h.split('?')[1] || '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) q[p[0]] = decodeURIComponent(p[1] || ''); });
-            if (!d || !d.muat || Date.now() - (niat[h] || 0) < 30000) return;
-            niat[h] = Date.now(); Data.prefetch(d.muat(q, HST[id] || {}), true);
-          }, { passive: true });
-        });
-      }
+      document.addEventListener('click', function (e) {
+        var k = e.target.closest('[data-keluar]'); if (k) { e.preventDefault(); App.keluar(); return; }
+        if (e.target.closest('[data-pasang]')) { App.pasangPwa(); return; }
+        if (e.target.closest('[data-menu-hp]')) { App.menuHp(); }
+      });
       $('#lonceng').onclick = $('#lonceng-hp').onclick = App.dialogNotif;
       $('#profil').onclick = $('#profil-hp').onclick = App.menuProfil;
       var pt = $('#pilih-tenant'); if (pt) pt.onchange = function () { Sesi.gantiTenant(pt.value).then(function () { App.pasangShell(); Router.tampilkan(); UI.toast('Beralih ke ' + Sesi.boot.perumahan.nama); }, UI.galat); };
+      /* prefetch niat: kursor/jari mendekati menu */
+      var niat = {};
+      ['mouseover', 'touchstart', 'focusin'].forEach(function (ev) {
+        document.addEventListener(ev, function (e) {
+          var a = e.target.closest && e.target.closest('a[href^="#/"]'); if (!a) return;
+          var h = a.getAttribute('href').slice(2), id = h.split(/[?\/]/)[0], d = Halaman[id], q = {};
+          (h.split('?')[1] || '').split('&').forEach(function (kv) { var p = kv.split('='); if (p[0]) q[p[0]] = decodeURIComponent(p[1] || ''); });
+          if (!d || !d.muat || Date.now() - (niat[h] || 0) < 30000) return;
+          niat[h] = Date.now(); Data.prefetch(d.muat(q, HST[id] || {}), true);
+        }, { passive: true });
+      });
       var cari = $('#cari'); if (cari) App.pasangCari(cari);
     },
     pasangCari: function (w) {
       var inp = $('input', w), hasil = $('.hasil-cari', w), fokus = -1;
-      /* Ctrl+K & klik-di-luar dipasang sekali; selalu memakai kotak cari yang sedang tampil. */
-      App._cari = { w: w, inp: inp, hasil: hasil };
-      if (!App._cariSiap) {
-        App._cariSiap = true;
-        document.addEventListener('keydown', function (e) { var c = App._cari; if (!c || !document.body.contains(c.inp)) return; if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); c.inp.focus(); c.inp.select(); } });
-        document.addEventListener('click', function (e) { var c = App._cari; if (!c || !document.body.contains(c.w)) return; if (!c.w.contains(e.target) || e.target.closest('.hasil-cari a')) { c.hasil.hidden = true; if (e.target.closest('.hasil-cari a')) c.inp.value = ''; } });
-      }
+      document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); inp.focus(); inp.select(); } });
       w.onclick = function () { inp.focus(); };
       var jalankan = debounce(function () {
         var q = inp.value.trim(); if (q.length < 2) { hasil.hidden = true; return; }
@@ -252,6 +274,7 @@
         if (e.key === 'Enter' && fokus >= 0) { l[fokus].click(); }
         if (e.key === 'Escape') { hasil.hidden = true; inp.blur(); }
       });
+      document.addEventListener('click', function (e) { if (!w.contains(e.target) || e.target.closest('.hasil-cari a')) { hasil.hidden = true; if (e.target.closest('.hasil-cari a')) inp.value = ''; } });
     },
     dialogNotif: function () {
       var l = (Sesi.boot && Sesi.boot.notif) || [];
@@ -276,7 +299,7 @@
     },
     keluar: function () { UI.konfirmasi('Keluar dari ' + NAMA_APP + '?', 'Anda perlu masuk kembali untuk mengakses data.', { ya: 'Keluar' }).then(function (y) { if (!y) return; Sesi.hapus(); history.replaceState(null, '', '#/'); App.layarMasuk(); }); },
     pasangPwa: function () {
-      if (pasangPrompt) { pasangPrompt.prompt(); pasangPrompt.userChoice.then(function (c) { if (c.outcome === 'accepted') UI.toast('WargaHub terpasang di layar utama.'); pasangPrompt = null; }); return; }
+      if (pasangPrompt) { pasangPrompt.prompt(); pasangPrompt.userChoice.then(function (c) { if (c.outcome === 'accepted') UI.toast('WargaHuma terpasang di layar utama.'); pasangPrompt = null; }); return; }
       var ios = /iphone|ipad|ipod/i.test(navigator.userAgent), sudah = G.matchMedia && G.matchMedia('(display-mode: standalone)').matches;
       UI.dialog({ judul: sudah ? 'Sudah terpasang' : 'Pasang ' + NAMA_APP + ' di HP', ukuran: 'sempit', isi: sudah ? '<p class="redup">Anda sedang membuka ' + NAMA_APP + ' sebagai aplikasi.</p>' : '<div class="tumpuk"><div class="catatan">' + ikon('phone') + '<span>' + (ios ? 'Di Safari: ketuk tombol <b>Bagikan</b> (kotak dengan panah ke atas) → <b>Tambahkan ke Layar Utama</b> → <b>Tambah</b>.' : 'Di Chrome Android: ketuk menu <b>⋮</b> → <b>Instal aplikasi</b> atau <b>Tambahkan ke layar utama</b>.') + '</span></div><p class="redup kecil">Ikon ' + NAMA_APP + ' akan muncul di layar HP dan terbuka layar penuh seperti aplikasi biasa.</p></div>' });
     }

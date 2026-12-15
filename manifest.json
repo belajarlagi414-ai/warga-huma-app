@@ -1,6 +1,6 @@
 {
-  "name": "WargaHub — Manajemen Warga & Lingkungan",
-  "short_name": "WargaHub",
+  "name": "WargaHuma — Manajemen Warga & Lingkungan",
+  "short_name": "WargaHuma",
   "description": "Iuran, kas, pengumuman, dan laporan lingkungan perumahan dalam satu aplikasi.",
   "lang": "id",
   "start_url": "./index.html#/",

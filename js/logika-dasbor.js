@@ -1,5 +1,5 @@
 /* =====================================================================
-   WargaHub — LOGIKA DASHBOARD (murni)
+   WargaHuma — LOGIKA DASHBOARD (murni)
    Sumber: frontend/js/logika-dasbor.js → backend/Logika_Dasbor.gs
    Dashboard pengurus (KPI, grafik pemasukan, agenda, pengumuman,
    pembayaran terbaru, gauge kepatuhan, saldo kas) dan dashboard warga.

@@ -1,4 +1,4 @@
-/* WargaHub — Halaman Keuangan (pengurus), Tagihan & Bayar (warga), Laporan Keuangan.
+/* WargaHuma — Halaman Keuangan (pengurus), Tagihan & Bayar (warga), Laporan Keuangan.
    Verifikasi 1 klik, terbit tagihan multi-bulan, buku kas, jenis iuran & potongan,
    kwitansi PDF ber-QR, ekspor Excel/PDF. */
 (function (G) {
@@ -12,7 +12,7 @@
   function tabKeu() {
     var p = Sesi.peran(), b = (Sesi.boot && Sesi.boot.badge) || {};
     if (p === 'sekretaris') return [{ id: 'kas', label: 'Buku Kas', ikon: 'wallet' }];
-    return [{ id: 'verifikasi', label: 'Antrean Verifikasi', ikon: 'hourglass', n: b.keuangan }, { id: 'tagihan', label: 'Semua Tagihan', ikon: 'receipt' }, { id: 'riwayat', label: 'Riwayat Bayar', ikon: 'history' }, { id: 'kas', label: 'Buku Kas', ikon: 'wallet' }, { id: 'iuran', label: 'Jenis Iuran & Potongan', ikon: 'settings' }];
+    return [{ id: 'verifikasi', label: 'Antrean Verifikasi', ikon: 'hourglass', n: b.keuangan }, { id: 'tagihan', label: 'Semua Tagihan', ikon: 'receipt' }, { id: 'riwayat', label: 'Riwayat Bayar', ikon: 'history' }, { id: 'kas', label: 'Buku Kas', ikon: 'wallet' }, { id: 'iuran', label: 'Jenis Iuran & Potongan', ikon: 'settings' }, { id: 'ai', label: 'Asisten AI', ikon: 'sparkles' }];
   }
   function muatKeu(tab, st) {
     var per = fmt.periodeIni();
@@ -21,6 +21,7 @@
     if (tab === 'riwayat') return [['bayar.riwayat', { status: st.status || '' }]];
     if (tab === 'kas') return [['kas.list', { bulan: st.bulan || '' }]];
     if (tab === 'iuran') return [['iuran.list', {}], ['potongan.list', {}]];
+    if (tab === 'ai') return [['ai.status', {}], ['ai.riwayat', {}]];
     return [];
   }
   Router.daftar('keuangan', {
@@ -36,10 +37,10 @@
       if (ctx.q.q !== undefined) st.q = ctx.q.q;
       return Promise.all(muatKeu(tab, st).map(function (x) { return Q(x[0], x[1]); })).then(function (h) {
         if (ctx.basi()) return;
-        var judul = Sesi.peran() === 'sekretaris' ? 'Keuangan · Buku Kas' : 'Keuangan · ' + ({ verifikasi: 'Verifikasi', tagihan: 'Tagihan', riwayat: 'Riwayat', kas: 'Buku Kas', iuran: 'Iuran' })[tab];
+        var judul = Sesi.peran() === 'sekretaris' ? 'Keuangan · Buku Kas' : 'Keuangan · ' + ({ verifikasi: 'Verifikasi', tagihan: 'Tagihan', riwayat: 'Riwayat', kas: 'Buku Kas', iuran: 'Iuran', ai: 'Asisten AI' })[tab];
         var aksi = keu() ? (tab === 'kas' ? '<button class="btn utama" data-aksi="kas-masuk">' + ikon('plus') + ' Pemasukan</button><button class="btn bahaya" data-aksi="kas-keluar">' + ikon('minus') + ' Pengeluaran</button>' : '<button class="btn" data-aksi="ke-iuran">Jenis Iuran</button><button class="btn utama" data-aksi="terbit">' + ikon('plus') + ' Terbitkan Tagihan</button>') : '';
-        var html = K.kepala(judul, tab === 'kas' ? 'Catat dan pantau seluruh pemasukan serta pengeluaran kas perumahan.' : 'Verifikasi bukti transfer dan kelola tagihan iuran warga.', aksi) + K.tab(tabs, tab);
-        var isi = { verifikasi: tampilVerifikasi, tagihan: tampilTagihan, riwayat: tampilRiwayat, kas: tampilKas, iuran: tampilIuran }[tab];
+        var html = K.kepala(judul, tab === 'kas' ? 'Catat dan pantau seluruh pemasukan serta pengeluaran kas perumahan.' : tab === 'ai' ? 'AI membaca foto bukti transfer dan melunaskan iuran otomatis bila datanya cocok.' : 'Verifikasi bukti transfer dan kelola tagihan iuran warga.', aksi) + K.tab(tabs, tab);
+        var isi = { verifikasi: tampilVerifikasi, tagihan: tampilTagihan, riwayat: tampilRiwayat, kas: tampilKas, iuran: tampilIuran, ai: tampilAI }[tab];
         ctx.el.innerHTML = html + '<div id="isi-tab"></div>';
         isi(ctx, st, h);
         ctx.aksi('tab', function (t) { st.tab = t.getAttribute('data-id'); st.hal = 1; st.q = ''; Router.ganti({ tab: st.tab }); Router.tampilkan({ tetapGulir: true }); });
@@ -64,7 +65,7 @@
     st.pilih = pilih;
     var lebar = G.innerWidth >= 1024;
     w.innerHTML = kpi3(tg.ringkas) + '<div style="display:grid;grid-template-columns:' + (lebar ? 'minmax(0,1fr) minmax(0,1.15fr)' : '1fr') + ';gap:16px;align-items:start"><div class="tumpuk">' +
-      antre.map(function (b) { return '<button class="kartu rapat baris" data-aksi="pilih-bayar" data-id="' + esc(b.bayar_id) + '" style="text-align:left;' + (b.bayar_id === pilih && lebar ? 'border:2px solid var(--primary-700)' : '') + '">' + K.avatar(b.nama) + '<span class="teks potong" style="flex:1"><b style="font-size:15px">' + esc(b.nama) + '</b><br><small class="redup">Blok ' + esc(b.rumah) + ' · ' + fmt.relatif(b.tgl_bayar) + ' · ' + b.items.length + ' tagihan</small></span><span style="text-align:right"><b class="angka">' + fmt.rp(b.total) + '</b><br>' + K.chip('Menunggu') + '</span></button>'; }).join('') +
+      antre.map(function (b) { return '<button class="kartu rapat baris" data-aksi="pilih-bayar" data-id="' + esc(b.bayar_id) + '" style="text-align:left;' + (b.bayar_id === pilih && lebar ? 'border:2px solid var(--primary-700)' : '') + '">' + K.avatar(b.nama) + '<span class="teks potong" style="flex:1"><b style="font-size:15px">' + esc(b.nama) + '</b><br><small class="redup">Blok ' + esc(b.rumah) + ' · ' + fmt.relatif(b.tgl_bayar) + ' · ' + b.items.length + ' tagihan</small></span><span style="text-align:right"><b class="angka">' + fmt.rp(b.total) + '</b><br>' + (b.ai_status ? chipAI(b.ai_status) : K.chip('Menunggu')) + '</span></button>'; }).join('') +
       '</div>' + (lebar ? '<div class="kartu" id="panel-bukti" style="position:sticky;top:100px"><div class="skel" style="height:420px"></div></div>' : '') + '</div>';
     if (lebar) panelBukti($('#panel-bukti', ctx.el), antre.filter(function (b) { return b.bayar_id === pilih; })[0], ctx);
     Data.prefetch(antre.slice(0, 3).map(function (b) { return ['bayar.detail', { bayar_id: b.bayar_id }]; }), true);
@@ -78,6 +79,7 @@
   function isiBukti(b, el, aksiSelesai) {
     el.innerHTML = '<div class="baris antara" style="align-items:flex-start"><div><h3 style="font-size:19px">Bukti Transfer · ' + esc(b.nama) + '</h3><p class="redup kecil">Blok ' + esc(b.rumah) + ' · Dikirim ' + fmt.relatif(b.tgl_bayar) + ' · ' + esc(b.metode) + '</p></div>' + K.chip('Menunggu') + '</div>' +
       '<div style="position:relative;margin:16px 0;border-radius:16px;background:linear-gradient(135deg,#F5F6F5,#E9EDE9);min-height:280px;display:grid;place-items:center;overflow:hidden" id="wadah-bukti"><div class="skel" style="width:100%;height:320px"></div></div>' +
+      blokAI(b) +
       '<h4 style="font-size:15px;margin-bottom:10px">Tagihan yang dibayarkan</h4><div class="tumpuk" style="gap:8px">' + b.items.map(function (i) { return '<label class="pilihan-tagihan" style="padding:12px 14px;cursor:default"><input type="checkbox" checked disabled><span class="teks" style="flex:1">' + esc(i.nama) + '</span><b class="angka">' + fmt.rp(i.nominal) + '</b></label>'; }).join('') + '</div>' +
       (b.catatan ? '<p class="redup kecil" style="margin-top:8px">Catatan warga: ' + esc(b.catatan) + '</p>' : '') +
       '<div class="baris antara" style="border-top:1px solid var(--border);margin-top:16px;padding-top:14px"><span class="redup">Total Pembayaran</span><b class="angka" style="font-size:24px">' + fmt.rp(b.total) + '</b></div>' +
@@ -101,9 +103,118 @@
         });
     };
     $$('[data-v=setuju],[data-v=tolak]', el).forEach(function (btn) { btn.onclick = function () { verif(btn.getAttribute('data-v') === 'setuju', btn); }; });
+    var pa = $('[data-v=periksa-ai]', el);
+    if (pa) pa.onclick = function () {
+      setSibuk(pa, true);
+      T('bayar.aiPeriksa', { bayar_id: b.bayar_id }, { batasMs: 90000, sesudah: [['auth.boot', {}]] }).then(function (r) { UI.toast(r.pesan, r.status === 'Disetujui' ? 'ok' : 'info'); if (aksiSelesai) aksiSelesai(); Router.muatUlang(true); }, function (er) { setSibuk(pa, false); UI.galat(er); });
+    };
   }
   function panelBukti(el, b, ctx) { if (!b || !el) return; isiBukti(b, el); }
   WH.dialogBukti = function (b) { var d = UI.dialog({ judul: 'Verifikasi pembayaran', isi: '<div id="dlg-bukti"></div>' }); isiBukti(b, $('#dlg-bukti', d.el), function () { d.tutup(); }); };
+
+  /* ====================================================================
+     v1.1 — ASISTEN AI: baca bukti transfer, lunas otomatis, setup penyedia
+     ==================================================================== */
+  var WARNA_AI = { 'Lunas Otomatis': 'lunas', Cocok: 'info', 'Perlu Cek': 'menunggu', 'Gagal Baca': 'tolak', 'Dibaca AI': 'info', Dibatalkan: 'garis' };
+  function chipAI(s) { return '<span class="chip ' + (WARNA_AI[s] || 'garis') + '" title="Hasil Asisten AI">' + ikon('sparkles', 'k') + ' ' + esc(s === 'Cocok' ? 'AI: cocok' : s === 'Perlu Cek' ? 'AI: perlu cek' : s === 'Gagal Baca' ? 'AI: gagal baca' : s) + '</span>'; }
+  WH.chipAI = chipAI;
+  function daftarCek(cek) { return '<ul class="cek-ai">' + (cek || []).map(function (c) { return '<li class="' + (c.ok ? 'ok' : 'x') + '">' + ikon(c.ok ? 'check' : 'x', 'k') + '<span>' + esc(c.teks) + '</span></li>'; }).join('') + '</ul>'; }
+  function ringkasBaca(a) {
+    return [['Nominal', a.nominal ? fmt.rp(a.nominal) : '-'], ['Tanggal', a.tanggal ? fmt.tgl(a.tanggal) + (a.jam ? ' ' + a.jam : '') : '-'], ['Pengirim', (a.nama_pengirim || '-') + (a.bank_pengirim ? ' · ' + a.bank_pengirim : '')], ['Tujuan', ((a.bank_tujuan || '') + ' ' + (a.rekening_tujuan || '') + (a.nama_penerima ? ' a.n. ' + a.nama_penerima : '')).trim() || '-'], ['No. referensi', a.no_referensi || '-']]
+      .map(function (x) { return '<div class="item" style="padding:6px 0"><span class="redup" style="width:110px;flex-shrink:0">' + x[0] + '</span><b style="font-weight:500;overflow-wrap:anywhere">' + esc(x[1]) + '</b></div>'; }).join('');
+  }
+  function blokAI(b) {
+    var a = b.ai, tombol = keu() ? '<button class="btn kecil" data-v="periksa-ai" type="button">' + ikon('sparkles', 'k') + (a ? ' Baca ulang dengan AI' : ' Periksa dengan AI') + '</button>' : '';
+    if (!a) return '<div class="kartu-ai baris antara wrap"><span class="redup kecil">' + ikon('sparkles', 'k') + ' Belum dibaca Asisten AI.</span>' + tombol + '</div>';
+    if (a.galat) return '<div class="kartu-ai"><div class="baris antara wrap">' + chipAI('Gagal Baca') + tombol + '</div><p class="redup kecil" style="margin-top:6px">' + esc(a.galat) + '</p></div>';
+    return '<div class="kartu-ai"><div class="baris antara wrap" style="margin-bottom:6px"><b>' + ikon('sparkles', 'k') + ' Hasil baca Asisten AI</b>' + chipAI(b.ai_status) + '</div><div class="daftar">' + ringkasBaca(a) + '</div>' + daftarCek(a.cek) +
+      '<div class="baris antara wrap" style="margin-top:6px"><small class="redup">' + esc((a.penyedia || '') + (a.model ? ' · ' + a.model : '')) + ' · keyakinan ' + Math.round((a.keyakinan || 0) * 100) + '%</small>' + tombol + '</div></div>';
+  }
+  WH.batalAI = function (id) {
+    UI.konfirmasi('Batalkan pelunasan otomatis AI?', 'Tagihan kembali Belum Bayar, catatan kas dihapus, kwitansi tidak berlaku lagi, dan warga diberi tahu.', { alasan: 'Alasan pembatalan (dikirim ke warga)', placeholder: 'Mis. dana belum masuk ke rekening kas', ya: 'Batalkan pelunasan', bahaya: true })
+      .then(function (a) { if (a) T('bayar.batalAI', { bayar_id: id, alasan: a }).then(function (r) { UI.toast(r.pesan); Router.muatUlang(true); }, UI.galat); });
+  };
+  function muatSkripSekali(src) { return new Promise(function (ok, gagal) { if (G.AiSetup) return ok(); var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { gagal(new Error('Gagal memuat ' + src)); }; document.head.appendChild(s); }); }
+  function tampilAI(ctx, st, h) {
+    var s0 = h[0], rw = h[1], w = $('#isi-tab', ctx.el), bolehAtur = Sesi.boleh(['superadmin', 'admin', 'bendahara']), rg = rw.ringkas || {};
+    var kol = [
+      { label: 'Dikirim', nilai: function (b) { return fmt.tglJam(b.tgl_bayar); }, ekspor: function (b) { return b.tgl_bayar; } },
+      { label: 'Warga', nilai: function (b) { return '<b>' + esc(b.nama) + '</b><br><small class="redup">Blok ' + esc(b.rumah) + '</small>'; }, ekspor: function (b) { return b.nama + ' (' + b.rumah + ')'; }, bobot: 1.6 },
+      { label: 'Tagihan', kanan: true, angka: true, nilai: function (b) { return '<b class="angka">' + fmt.rp(b.total) + '</b>'; }, ekspor: function (b) { return b.total; } },
+      { label: 'Terbaca AI', kanan: true, angka: true, nilai: function (b) { var n = b.ai && b.ai.nominal; return n ? '<span class="angka ' + (n === b.total ? 'hijau' : 'merah') + '">' + fmt.rp(n) + '</span>' : '<span class="redup">-</span>'; }, ekspor: function (b) { return (b.ai && b.ai.nominal) || ''; }, hp: 'sembunyi' },
+      { label: 'Hasil AI', nilai: function (b) { var gagal = b.ai && b.ai.cek ? b.ai.cek.filter(function (c) { return !c.ok; }) : []; return chipAI(b.ai_status) + (gagal.length ? '<br><small class="redup">' + esc(gagal.map(function (c) { return c.teks; }).join('; ')) + '</small>' : ''); }, ekspor: function (b) { return b.ai_status; }, bobot: 2 },
+      { label: '', kanan: true, nilai: function (b) { return b.status === 'Menunggu' ? '<a class="btn kecil" href="#/keuangan?tab=verifikasi&id=' + esc(b.bayar_id) + '">Periksa</a>' : b.status === 'Disetujui' ? '<span class="baris" style="gap:2px;justify-content:flex-end"><button class="btn kecil" data-aksi="kwitansi" data-id="' + esc(b.bayar_id) + '" title="Kwitansi">' + ikon('receipt', 'k') + '</button>' + (b.ai_status === 'Lunas Otomatis' && keu() ? '<button class="btn kecil hantu merah" data-aksi="batal-ai" data-id="' + esc(b.bayar_id) + '" title="Batalkan pelunasan">' + ikon('x', 'k') + '</button>' : '') + '</span>' : ''; } }
+    ];
+    w.innerHTML = '<div class="grid-2" style="margin-bottom:16px">' +
+      '<div class="kartu tumpuk"><div class="baris antara wrap"><span class="baris" style="align-items:flex-start"><span class="ikon-kotak ' + (s0.siap ? '' : 'warn') + '">' + ikon('sparkles') + '</span><span><b style="font-size:17px">Asisten AI ' + (s0.siap ? 'aktif' : 'belum aktif') + '</b><br><small class="redup">' + esc(s0.siap ? s0.penyedia.join(' → ') : 'Isi kunci API penyedia AI terlebih dahulu' + (s0.bolehSetup ? ' di bagian Penyedia AI di bawah.' : ' (dilakukan Super Admin).')) + '</small></span></span>' + K.chip(s0.siap ? 'Aktif' : 'Nonaktif') + '</div>' +
+        '<label class="cek" style="margin-top:4px"><input type="checkbox" id="ai-auto"' + (s0.autoLunas ? ' checked' : '') + (bolehAtur ? '' : ' disabled') + '> <span><b>Lunaskan otomatis</b> bila bukti transfer cocok dengan tagihan</span></label>' +
+        '<p class="redup kecil">Bila dimatikan, AI tetap membaca dan memberi catatan, tetapi bendahara yang menekan Setujui.</p>' +
+        (keu() ? '<div class="baris wrap" style="margin-top:auto"><button class="btn utama" data-aksi="baca-bukti"' + (s0.siap ? '' : ' disabled') + '>' + ikon('scan') + ' Baca bukti transfer</button><span class="redup kecil">Untuk bukti yang dikirim warga lewat WhatsApp.</span></div>' : '') + '</div>' +
+      '<div class="kartu"><div class="kartu-judul"><h3>Syarat lunas otomatis</h3></div>' + daftarCek([{ ok: 1, teks: 'Gambar terbaca sebagai bukti transfer yang berhasil' }, { ok: 1, teks: 'Nominal sama persis dengan total tagihan yang dipilih warga' }, { ok: 1, teks: 'Tanggal transfer tidak di masa depan dan paling lama 60 hari lalu' }, { ok: 1, teks: 'Rekening/penerima tujuan = rekening kas perumahan' }, { ok: 1, teks: 'No. referensi belum pernah dipakai (anti bukti ganda)' }, { ok: 1, teks: 'Keyakinan AI minimal 75%' }]) + '<p class="redup kecil" style="margin-top:8px">Satu syarat saja tidak terpenuhi → bukti tetap di Antrean Verifikasi dengan catatan AI. Pelunasan otomatis bisa dibatalkan dari tabel di bawah.</p></div></div>' +
+      '<div class="grid-3s" style="margin-bottom:16px">' + [['Lunas otomatis', rg['Lunas Otomatis'] || 0, 'hijau'], ['Perlu dicek bendahara', (rg['Perlu Cek'] || 0) + (rg.Cocok || 0), ''], ['Gagal dibaca', rg['Gagal Baca'] || 0, 'merah']].map(function (x) { return '<div class="kartu kpi-mini"><span class="redup kecil">' + x[0] + '</span><span class="nilai angka ' + x[2] + '">' + fmt.angka(x[1]) + '</span></div>'; }).join('') + '</div>' +
+      '<div class="kartu tanpa-pad" style="margin-bottom:16px"><div class="alat-tabel"><b>Riwayat pembacaan AI</b><span class="dorong baris">' + K.tombolUnduh() + '</span></div>' + K.tabel({ kolom: kol, rows: rw.rows, st: st, per: 15, kartuHp: true, kosong: 'Belum ada bukti yang dibaca AI', kosongSub: 'Hasil muncul setelah warga mengunggah bukti transfer.', ikonKosong: 'sparkles' }) + '</div>' +
+      (s0.bolehSetup ? '<div class="kartu"><div class="kartu-judul"><div><h3>Penyedia AI</h3><small>Kunci API disimpan di Script Properties server dan hanya tampil tersamar. Penyedia teratas dicoba pertama; bila gagal atau kuota habis, otomatis pindah ke berikutnya.' + (s0.demo ? ' Mode demo: koneksi AI disimulasikan.' : '') + '</small></div></div><div id="panel-ai"><div class="skel" style="height:240px"></div></div></div>' : '<div class="catatan info">' + ikon('info') + '<span>Penyedia AI &amp; kunci API diatur oleh <b>Super Admin</b> (masuk sebagai Super Admin → Keuangan → Asisten AI).</span></div>');
+    var auto = $('#ai-auto', w);
+    if (auto && bolehAtur) auto.onchange = function () { auto.disabled = true; T('ai.atur', { autoLunas: auto.checked }).then(function (r) { auto.disabled = false; UI.toast(r.pesan); }, function (er) { auto.disabled = false; auto.checked = !auto.checked; UI.galat(er); }); };
+    ctx.aksi('baca-bukti', function () { WH.bacaBuktiAI(); });
+    ctx.aksi('kwitansi', function (t) { WH.kwitansi(t.getAttribute('data-id')); });
+    ctx.aksi('batal-ai', function (t) { WH.batalAI(t.getAttribute('data-id')); });
+    ctx.aksi('unduh-xlsx', function () { eksporTabel('xlsx', { nama: 'riwayat-asisten-ai', judul: 'Riwayat Pembacaan Bukti Transfer oleh AI', kolom: kol, rows: rw.rows }); });
+    ctx.aksi('unduh-pdf', function () { eksporTabel('pdf', { nama: 'riwayat-asisten-ai', judul: 'Riwayat Pembacaan Bukti Transfer oleh AI', kolom: kol, rows: rw.rows }); });
+    if (s0.bolehSetup) ctx.nanti(function () {
+      var v = ((document.querySelector('script[src*="app.js"]') || {}).src || '').match(/\?v=[^&]+/);
+      muatSkripSekali('./js/ai-setup.js' + (v ? v[0] : '')).then(function () {
+        var el = $('#panel-ai', ctx.el); if (!el) return;
+        var IK = { naik: 'chev-up', turun: 'chev-down', uji: 'send', ubah: 'edit', hapus: 'trash', tambah: 'plus', muat: 'refresh', tautan: 'external', info: 'info' };
+        AiSetup.pasang(el, {
+          api: function (aksi, data) { return T(aksi, data || {}, { diam: aksi === 'ai.model', batasMs: 90000 }).then(function (r) { return r && r.success !== undefined ? r : { success: true, data: r, message: '' }; }, function (er) { return { success: false, data: null, message: er.message }; }); },
+          toast: function (m, j) { UI.toast(m, j === 'bad' ? 'galat' : j === 'warn' ? 'info' : 'ok'); },
+          konfirmasi: function (html, op) { return UI.konfirmasi('Konfirmasi', html, { ya: (op && op.ok) || 'Ya', bahaya: op && op.bahaya }); },
+          panel: function (o) { var d = UI.dialog({ judul: o.judul, isi: o.isi, kaki: o.kaki }); return { el: d.el, tutup: d.tutup }; },
+          ikon: function (n) { return IK[n] ? ikon(IK[n], 'k') : ''; },
+          saatBerubah: function () { Data.setelahTulis(); }
+        });
+      }, function (er) { var el = $('#panel-ai', ctx.el); if (el) el.innerHTML = K.kosong('alert', 'Panel penyedia AI gagal dimuat', er.message); });
+    });
+  }
+  /* Bendahara mengunggah bukti → AI membaca → saran rumah & tagihan → 1 klik lunas */
+  WH.bacaBuktiAI = function () {
+    var berkas = null, hasil = null;
+    var d = UI.dialog({ judul: 'Baca bukti transfer dengan AI', sub: 'Unggah foto/PDF bukti yang dikirim warga. AI membaca nominal & pengirim lalu menyarankan tagihan yang cocok.', ukuran: 'lebar',
+      isi: '<div class="tumpuk lega"><form id="f-ai-unggah">' + zonaUnggah('bukti', 'Ketuk untuk memilih foto bukti transfer', 'JPG/PNG/WEBP/PDF maks 5 MB · dikompres otomatis', { wajib: true }) + '</form><div id="ai-hasil"></div></div>' });
+    var hsl = $('#ai-hasil', d.el);
+    pasangUnggah(d.el, { saatPilih: function (b) {
+      berkas = b; hsl.innerHTML = '<div class="catatan info">' + ikon('sparkles') + '<span>Asisten AI sedang membaca bukti… (biasanya 3–10 detik)</span></div>';
+      T('ai.bacaBukti', { bukti: b }, { batasMs: 90000 }).then(function (r) { hasil = r; gambarHasil(); }, function (er) { hsl.innerHTML = '<div class="catatan bahaya">' + ikon('alert') + '<span>' + esc(er.message) + '</span></div>'; });
+    } });
+    function gambarHasil() {
+      var a = hasil.hasil, kd = hasil.kandidat;
+      hsl.innerHTML = '<div class="grid-2" style="gap:16px;align-items:start"><div class="kartu-ai"><b>' + ikon('sparkles', 'k') + ' Data terbaca</b><div class="daftar">' + ringkasBaca(a) + '</div>' + daftarCek(a.cek) + '<small class="redup">' + esc(a.penyedia + ' · ' + a.model) + '</small></div>' +
+        '<form id="f-ai-pilih" class="tumpuk"><b>Pilih rumah &amp; tagihan</b>' + (kd.length ? kd.map(function (k, i) { return '<label class="pilihan-tagihan" style="align-items:flex-start"><input type="radio" name="rumah_id" value="' + esc(k.rumah_id) + '"' + (i === 0 ? ' checked' : '') + '><span class="teks" style="flex:1"><b>Blok ' + esc(k.rumah) + '</b> · ' + esc(k.nama) + '<br><small class="' + (k.pas ? 'hijau' : 'redup') + '">' + (k.pas ? 'Jumlah tagihan tertua = nominal transfer' : 'Nama pengirim mirip, nominal belum pas') + '</small></span></label>'; }).join('') : '<div class="catatan warn">' + ikon('info') + '<span>Tidak ada rumah dengan tagihan yang jumlahnya sama dengan ' + fmt.rp(a.nominal) + '. Gunakan tombol catat bayar di tab Semua Tagihan.</span></div>') +
+        '<div id="ai-tagihan" class="tumpuk" style="gap:8px"></div><div class="baris antara wrap" style="border-top:1px solid var(--border);padding-top:10px"><span class="redup">Dipilih <b class="angka" id="ai-total">Rp 0</b> · terbaca ' + fmt.rp(a.nominal) + '</span><button class="btn utama" type="submit"' + (kd.length ? '' : ' disabled') + '>' + ikon('check') + ' Tandai lunas</button></div></form></div>';
+      var f = $('#f-ai-pilih', hsl);
+      var hitung = function () { var s = 0; $$('[name=tagihan_ids]:checked', f).forEach(function (c) { s += +c.getAttribute('data-n'); }); var el = $('#ai-total', f); el.textContent = fmt.rp(s); el.className = 'angka ' + (s === a.nominal ? 'hijau' : 'merah'); return s; };
+      var isiTagihan = function () {
+        var rid = (f.querySelector('[name=rumah_id]:checked') || {}).value, k = kd.filter(function (x) { return x.rumah_id === rid; })[0];
+        $('#ai-tagihan', f).innerHTML = k ? k.tagihan.map(function (t) { return '<label class="pilihan-tagihan" style="padding:10px 12px"><input type="checkbox" name="tagihan_ids" data-banyak value="' + esc(t.tagihan_id) + '" data-n="' + t.nominal + '"' + (k.tagihan_ids.indexOf(t.tagihan_id) >= 0 ? ' checked' : '') + '><span class="teks" style="flex:1">' + esc(t.nama) + '</span><b class="angka">' + fmt.rp(t.nominal) + '</b></label>'; }).join('') : '';
+        hitung();
+      };
+      f.addEventListener('change', function (e) { if (e.target.name === 'rumah_id') isiTagihan(); else hitung(); });
+      isiTagihan();
+      f.addEventListener('submit', function (e) {
+        e.preventDefault(); var v = ambilForm(f), btn = $('[type=submit]', f);
+        if (!v.rumah_id || !v.tagihan_ids.length) return UI.galat(new ApiError('VALIDATION', 'Pilih rumah dan minimal satu tagihan.'));
+        var lanjut = function () {
+          setSibuk(btn, true);
+          T('bayar.manual', { rumah_id: v.rumah_id, tagihan_ids: v.tagihan_ids, metode: 'Transfer (dibaca AI)', catatan: 'Bukti dibaca Asisten AI' + (a.no_referensi ? ' · ref ' + a.no_referensi : ''), bukti: berkas, ai_hasil: a })
+            .then(function (x) { d.tutup(); UI.toast(x.pesan); Router.muatUlang(true); WH.kwitansi(x.bayar_id); }, function (er) { setSibuk(btn, false); UI.galat(er); });
+        };
+        var s = hitung();
+        if (s !== a.nominal) UI.konfirmasi('Nominal tidak sama', 'Total tagihan dipilih ' + fmt.rp(s) + ', sedangkan nominal terbaca ' + fmt.rp(a.nominal) + '. Tetap tandai lunas?', { ya: 'Tetap lunaskan' }).then(function (y) { if (y) lanjut(); });
+        else lanjut();
+      });
+    }
+  };
 
   /* ---------------- Semua tagihan ---------------- */
   function tampilTagihan(ctx, st, h) {
@@ -169,7 +280,7 @@
       { label: 'Warga', nilai: function (b) { return '<span class="baris">' + K.avatar(b.nama) + '<span><b>' + esc(b.nama) + '</b><br><small class="redup">Blok ' + esc(b.rumah) + '</small></span></span>'; }, ekspor: function (b) { return b.nama + ' (' + b.rumah + ')'; }, bobot: 1.8 },
       { label: 'Periode', nilai: function (b) { return esc(b.periode) + '<br><small class="redup">' + b.items.length + ' tagihan · ' + esc(b.metode) + '</small>'; }, ekspor: function (b) { return b.periode; }, hp: 'sembunyi', bobot: 1.4 },
       { label: 'Total', kanan: true, angka: true, nilai: function (b) { return '<b class="angka">' + fmt.rp(b.total) + '</b>'; }, ekspor: function (b) { return b.total; } },
-      { label: 'Status', nilai: function (b) { return K.chip(b.status === 'Disetujui' ? 'Lunas' : b.status) + (b.alasan_tolak ? '<br><small class="merah">' + esc(b.alasan_tolak) + '</small>' : ''); }, ekspor: function (b) { return b.status; } },
+      { label: 'Status', nilai: function (b) { return K.chip(b.status === 'Disetujui' ? 'Lunas' : b.status) + (b.ai_status ? ' ' + chipAI(b.ai_status) : '') + (b.alasan_tolak ? '<br><small class="merah">' + esc(b.alasan_tolak) + '</small>' : '') + (b.ai_status === 'Lunas Otomatis' && b.status === 'Disetujui' && keu() ? '<br><button class="btn kecil hantu merah" data-aksi="batal-ai" data-id="' + esc(b.bayar_id) + '">' + ikon('x', 'k') + ' Batalkan</button>' : ''); }, ekspor: function (b) { return b.status + (b.ai_status ? ' (' + b.ai_status + ')' : ''); } },
       { label: 'Kwitansi', nilai: function (b) { return b.no_kwitansi ? '<button class="btn kecil" data-aksi="kwitansi" data-id="' + esc(b.bayar_id) + '">' + ikon('receipt', 'k') + ' ' + esc(b.no_kwitansi.split('-').slice(-1)[0]) + '</button>' : b.status === 'Menunggu' ? '<a class="btn kecil" href="#/keuangan?tab=verifikasi&id=' + esc(b.bayar_id) + '">Periksa</a>' : ''; }, ekspor: function (b) { return b.no_kwitansi; } },
       { label: 'Verifikator', ekspor: function (b) { return b.diverifikasi_oleh; } }
     ];
@@ -177,6 +288,7 @@
       K.tabel({ kolom: kol.filter(function (k) { return k.nilai; }), rows: rows, st: st, per: 20, kartuHp: true, kosong: 'Belum ada pembayaran', ikonKosong: 'wallet' }) + '</div>';
     $('[data-filter-server]', w).onchange = function () { st.status = this.value; st.hal = 1; Router.tampilkan({ diam: true }); };
     ctx.aksi('kwitansi', function (t) { WH.kwitansi(t.getAttribute('data-id')); });
+    ctx.aksi('batal-ai', function (t) { WH.batalAI(t.getAttribute('data-id')); });
     ctx.aksi('unduh-xlsx', function () { eksporTabel('xlsx', { nama: 'riwayat-pembayaran', judul: 'Riwayat Pembayaran Iuran', sub: st.status || 'Semua status', kolom: kol, rows: rows }); });
     ctx.aksi('unduh-pdf', function () { eksporTabel('pdf', { nama: 'riwayat-pembayaran', judul: 'Riwayat Pembayaran Iuran', sub: st.status || 'Semua status', kolom: kol, rows: rows, ringkasan: [['Transaksi', String(rows.length)], ['Total disetujui', fmt.rp(rows.filter(function (b) { return b.status === 'Disetujui'; }).reduce(function (s, b) { return s + b.total; }, 0)), '#1B6B3F']] }); });
   }
@@ -338,7 +450,17 @@
       setSibuk(btn, true);
       T('bayar.kirim', v, { sesudah: [['tagihan.mine', {}], ['auth.boot', {}]] }).then(function (r) {
         var bt = Data.c[Data.kunci('auth.boot', {})]; if (bt) { Sesi.terapkanBoot(bt.d); App.perbaruiShell(); }
-        UI.dialog({ judul: 'Bukti terkirim', ukuran: 'sempit', isi: '<div class="tumpuk lega" style="text-align:center;justify-items:center"><span class="ikon-kotak" style="width:64px;height:64px;border-radius:50%">' + ikon('check-circle', 'b') + '</span><p>' + esc(r.pesan) + '</p><b class="angka" style="font-size:22px">' + fmt.rp(r.total) + '</b></div>', kaki: '<button class="btn utama blok" data-aksi="ok">Lihat status tagihan</button>', aksi: { ok: function (t, dd) { dd.tutup(); } }, saatTutup: function () { Router.ke('tagihan'); } });
+        var dlg = UI.dialog({ judul: 'Bukti terkirim', ukuran: 'sempit', isi: '<div class="tumpuk lega" style="text-align:center;justify-items:center"><span class="ikon-kotak" style="width:64px;height:64px;border-radius:50%">' + ikon('check-circle', 'b') + '</span><p>' + esc(r.pesan) + '</p><b class="angka" style="font-size:22px">' + fmt.rp(r.total) + '</b><div id="hasil-ai" class="catatan info" style="text-align:left;width:100%">' + ikon('sparkles') + '<span>Asisten AI sedang membaca bukti transfer Anda…</span></div></div>', kaki: '<button class="btn utama blok" data-aksi="ok">Lihat status tagihan</button>', aksi: { ok: function (t, dd) { dd.tutup(); } }, saatTutup: function () { Router.ke('tagihan'); } });
+        /* v1.1: AI membaca bukti → bila cocok, tagihan langsung LUNAS + kwitansi ber-QR */
+        T('bayar.aiPeriksa', { bayar_id: r.bayar_id }, { diam: true, batasMs: 90000 }).then(function (h) {
+          var w = $('#hasil-ai', dlg.el); if (!w) return;
+          if (h.ai_mati) { w.remove(); return; }
+          var lunas = h.status === 'Disetujui';
+          w.className = 'catatan ' + (lunas ? '' : 'warn'); w.style.textAlign = 'left';
+          w.innerHTML = ikon(lunas ? 'shield-check' : 'info') + '<span><b>' + (lunas ? 'LUNAS — diperiksa otomatis oleh AI' : 'Menunggu verifikasi bendahara') + '</b><br>' + esc(h.pesan) + (lunas && h.bayar_id ? '<br><button type="button" class="btn kecil" data-kw style="margin-top:8px">' + ikon('receipt', 'k') + ' Lihat kwitansi</button>' : '') + '</span>';
+          var kw = $('[data-kw]', w); if (kw) kw.onclick = function () { WH.kwitansi(h.bayar_id); };
+          Sesi.muatBoot().then(function () { App.perbaruiShell(); }, function () { });
+        }, function () { var w = $('#hasil-ai', dlg.el); if (w) { w.className = 'catatan'; w.innerHTML = ikon('info') + '<span>Bukti akan diverifikasi bendahara dalam 1×24 jam.</span>'; } });
       }, function (er) { setSibuk(btn, false); UI.galat(er); if (er.code === 'CONFLICT') Router.muatUlang(true); });
     });
   }

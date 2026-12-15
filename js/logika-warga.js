@@ -1,5 +1,5 @@
 /* =====================================================================
-   WargaHub — LOGIKA RUMAH & WARGA (murni)
+   WargaHuma — LOGIKA RUMAH & WARGA (murni)
    Sumber: frontend/js/logika-warga.js → backend/Logika_Warga.gs (tools/build.js)
    CRUD rumah, direktori warga, verifikasi akun, pindah/keluar penghuni,
    impor massal (idempoten + dry-run).
@@ -236,4 +236,84 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
     res.dry = dry; res.galat = res.galat.slice(0, 50);
     return res;
   }, { tulis: true });
+});
+
+/* =====================================================================
+   v1.1 — PENDAFTARAN WARGA KOLEKTIF
+   Pengurus mendaftarkan banyak warga sekaligus (tempel dari Excel / unggah .xlsx/.csv).
+   Tiap warga mendapat akun aktif: login = no. WA (atau email), sandi awal 12345678,
+   dan WAJIB mengganti sandi saat pertama masuk (CC.handle menolak aksi lain).
+   Idempoten: warga/akun yang sudah ada tidak digandakan. Mendukung pratinjau (dry).
+   ===================================================================== */
+(CC._modul = CC._modul || []).push(function () {
+  var U = CC.u, db = function () { return CC.env.db; };
+  var KELOLA = ['superadmin', 'admin'], MAKS = 500;
+
+  function cariLogin(login) { var l = String(login || '').toLowerCase(); return l ? CC.semua('Pengguna').filter(function (u) { return String(u.login).toLowerCase() === l; })[0] || null : null; }
+
+  CC.aksi('kolektif.daftar', KELOLA, function (ctx, p) {
+    var hid = CC.perluHid(ctx), dry = U.ya(p.dry), kirimWa = U.ya(p.kirim_wa), rows = Array.isArray(p.baris) ? p.baris : [];
+    if (!rows.length) throw CC.galat('VALIDATION', 'Belum ada baris data warga.');
+    if (rows.length > MAKS) throw CC.galat('VALIDATION', 'Maksimal ' + MAKS + ' warga per sekali daftar. Bagi data menjadi beberapa bagian.');
+    var rumahKey = {}; CC.semua('Rumah', hid).forEach(function (r) { rumahKey[String(r.blok).toUpperCase() + '|' + String(r.nomor).toUpperCase()] = r; });
+    var wargaWa = {}, wargaNama = {}; CC.semua('Warga', hid).forEach(function (w) { if (w.no_wa) wargaWa[w.no_wa] = w; wargaNama[w.rumah_id + '|' + String(w.nama).toLowerCase()] = w; });
+    var akunWarga = {}; CC.semua('Pengguna', hid).forEach(function (u) { if (u.warga_id) akunWarga[u.warga_id] = u; });
+    var t = U.waktu(), salt = CC.env.salt(), hash = dry ? '' : CC.env.hashSandi(CC.SANDI_DEFAULT, salt);   /* sandi awal sama & diketahui → 1 hash per batch; diganti salt baru saat pengguna mengganti sandi */
+    var hasil = [], rBaru = [], wBaru = [], hBaru = [], uBaru = [], wa = 0, loginDipakai = {};
+    rows.forEach(function (x, i) {
+      var g = function (k) { return U.str(x[k] !== undefined ? x[k] : x[k.toUpperCase()]); };
+      var baris = { no: i + 1, nama: g('nama'), rumah: '', login: '', status: '', catatan: '' };
+      var blok = g('blok').toUpperCase(), nomor = g('nomor');
+      if (!baris.nama || !blok || !nomor) { baris.status = 'Dilewati'; baris.catatan = 'Nama, blok, dan nomor rumah wajib diisi'; hasil.push(baris); return; }
+      baris.rumah = blok + '-' + nomor;
+      var no = g('no_wa') ? U.hp62(g('no_wa')) : '', email = g('email').toLowerCase();
+      if (no && !U.hpValid(no)) { baris.status = 'Dilewati'; baris.catatan = 'Nomor WA "' + g('no_wa') + '" tidak valid'; hasil.push(baris); return; }
+      if (email && !U.emailValid(email)) { baris.status = 'Dilewati'; baris.catatan = 'Email tidak valid'; hasil.push(baris); return; }
+      var login = no || email;
+      if (!login) { baris.status = 'Dilewati'; baris.catatan = 'Isi nomor WA atau email untuk login'; hasil.push(baris); return; }
+      baris.login = login;
+      if (loginDipakai[login]) { baris.status = 'Dilewati'; baris.catatan = 'Login ganda di berkas (baris ' + loginDipakai[login] + ')'; hasil.push(baris); return; }
+      loginDipakai[login] = i + 1;
+      var nik = g('nik_kk'); if (nik && !/^\d{16}$/.test(nik)) nik = '';
+      var r = rumahKey[blok + '|' + nomor.toUpperCase()], rumahBaru = false;
+      if (!r) { r = { rumah_id: U.id('RMH'), housing_id: hid, blok: blok, nomor: nomor, tipe: '', status_huni: g('tipe') === 'Penyewa' ? 'Sewa' : 'Pemilik', pemilik_warga_id: '', catatan: 'Pendaftaran kolektif', dibuat_pada: t }; rumahKey[blok + '|' + nomor.toUpperCase()] = r; rBaru.push(r); rumahBaru = true; }
+      var w = (no && wargaWa[no]) || wargaNama[r.rumah_id + '|' + baris.nama.toLowerCase()];
+      var akun = cariLogin(login);
+      if (akun && (!w || akun.warga_id !== w.warga_id)) { baris.status = 'Dilewati'; baris.catatan = 'Login ' + login + ' sudah dipakai akun lain'; hasil.push(baris); return; }
+      if (w && akunWarga[w.warga_id]) { baris.status = 'Sudah ada'; baris.catatan = 'Warga sudah punya akun (' + akunWarga[w.warga_id].login + ')'; hasil.push(baris); return; }
+      if (!w) {
+        var tipe = g('tipe') === 'Penyewa' ? 'Penyewa' : 'Pemilik', hub = g('hubungan_keluarga') || 'Kepala Keluarga';
+        w = { warga_id: U.id('WRG'), housing_id: hid, rumah_id: r.rumah_id, nama: baris.nama, nik_kk: nik, hubungan_keluarga: hub, no_wa: no, email: email, tipe: tipe, kontak_darurat: g('kontak_darurat'), status_verifikasi: 'Terverifikasi', opt_out_wa: 'Tidak', aktif: 'Ya', dibuat_pada: t };
+        wBaru.push(w); hBaru.push({ id: U.id('RWH'), housing_id: hid, rumah_id: r.rumah_id, warga_id: w.warga_id, peran_huni: tipe, tgl_masuk: U.tgl(), tgl_keluar: '', catatan: 'Pendaftaran kolektif' });
+        if (tipe === 'Pemilik' && hub === 'Kepala Keluarga' && !r.pemilik_warga_id) { r.pemilik_warga_id = w.warga_id; if (!dry && !rumahBaru) db().update('Rumah', r.rumah_id, { pemilik_warga_id: w.warga_id }); }
+        if (no) wargaWa[no] = w; wargaNama[r.rumah_id + '|' + baris.nama.toLowerCase()] = w;
+        baris.catatan = (rumahBaru ? 'Rumah ' + baris.rumah + ' dibuat · ' : '') + 'warga baru';
+      } else {
+        baris.catatan = 'Warga sudah terdata, akun dibuat';
+        if (!dry && (w.status_verifikasi !== 'Terverifikasi' || !U.ya(w.aktif))) db().update('Warga', w.warga_id, { status_verifikasi: 'Terverifikasi', aktif: 'Ya' });
+      }
+      var u = { user_id: U.id('USR'), housing_id: hid, warga_id: w.warga_id, nama: w.nama, login: login, hash_sandi: hash, salt: salt, peran: 'warga', aktif: 'Ya', login_terakhir: '', sesi_min: '', gagal_login: 0, kunci_sampai: '', dibuat_pada: t, wajib_ganti_sandi: 'Ya' };
+      uBaru.push(u); akunWarga[w.warga_id] = u;
+      baris.status = 'Akun dibuat';
+      if (!dry && kirimWa) wa += CC.kirimKejadian(hid, 'Akun', CC.tujuanWarga(w), { nama: w.nama, blok: baris.rumah, status: 'telah dibuat oleh pengurus', catatan: 'Masuk dengan login ' + login + ' dan sandi awal ' + CC.SANDI_DEFAULT + '. Anda akan diminta membuat sandi baru saat pertama masuk.', link: CC.tautan('') });
+      hasil.push(baris);
+    });
+    var ring = { dibuat: uBaru.length, rumah_baru: rBaru.length, warga_baru: wBaru.length, sudah_ada: hasil.filter(function (b) { return b.status === 'Sudah ada'; }).length, dilewati: hasil.filter(function (b) { return b.status === 'Dilewati'; }).length };
+    if (!dry) {
+      if (rBaru.length) db().insert('Rumah', rBaru);
+      if (wBaru.length) { db().insert('Warga', wBaru); db().insert('RiwayatHuni', hBaru); }
+      if (uBaru.length) db().insert('Pengguna', uBaru);
+      CC.audit(ctx, 'DAFTAR_KOLEKTIF', 'Pengguna', '', null, ring);
+    }
+    return { dry: dry, ringkas: ring, sandi: CC.SANDI_DEFAULT, wa: wa, baris: hasil };
+  }, { tulis: true });
+
+  /* Akun warga yang belum mengganti sandi awal (untuk ditindaklanjuti pengurus) */
+  CC.aksi('kolektif.status', KELOLA, function (ctx) {
+    var hid = CC.perluHid(ctx), wg = CC.peta(CC.semua('Warga', hid), 'warga_id'), rm = CC.peta(CC.semua('Rumah', hid), 'rumah_id');
+    var semua = CC.semua('Pengguna', hid).filter(function (u) { return u.peran === 'warga' && U.ya(u.aktif); });
+    var belum = semua.filter(function (u) { return U.ya(u.wajib_ganti_sandi); });
+    return { total: semua.length, belum: belum.length, rows: belum.map(function (u) { var w = wg[u.warga_id]; return { user_id: u.user_id, nama: u.nama, login: u.login, rumah: w ? CC.labelRumah(rm[w.rumah_id]) : '-', dibuat_pada: u.dibuat_pada, login_terakhir: u.login_terakhir }; })
+      .sort(function (a, b) { return a.rumah.localeCompare(b.rumah); }) };
+  });
 });

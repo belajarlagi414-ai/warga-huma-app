@@ -1,5 +1,5 @@
 /* =====================================================================
-   WargaHub — LOGIKA KEUANGAN (murni)
+   WargaHuma — LOGIKA KEUANGAN (murni)
    Sumber: frontend/js/logika-keuangan.js → backend/Logika_Keuangan.gs
    Jenis iuran, terbit tagihan (anti-ganda), potongan, 1 bukti untuk banyak
    tagihan, verifikasi semua-atau-tidak, kwitansi ber-QR HMAC, buku kas,
@@ -205,7 +205,7 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
   function ringkasBayar(b, rm, wg, tg) {
     var ids = String(b.daftar_tagihan_id).split(',').filter(Boolean), items = ids.map(function (id) { var t = tg[id] || db().get('Tagihan', id); return t ? { tagihan_id: id, nama: t.nama, periode: t.periode, nominal: U.num(t.nominal) } : null; }).filter(Boolean);
     var w = wg[b.warga_id], r = rm[b.rumah_id];
-    return { bayar_id: b.bayar_id, rumah_id: b.rumah_id, rumah: CC.labelRumah(r), nama: w ? w.nama : '-', total: U.num(b.total), metode: b.metode, status: b.status, tgl_bayar: b.tgl_bayar, tgl_verifikasi: b.tgl_verifikasi, diverifikasi_oleh: b.diverifikasi_oleh, alasan_tolak: b.alasan_tolak, no_kwitansi: b.no_kwitansi, catatan: b.catatan, items: items, periode: periodeLabel(items.map(function (i) { return i.periode; })), ada_bukti: !!b.url_bukti };
+    return { bayar_id: b.bayar_id, rumah_id: b.rumah_id, rumah: CC.labelRumah(r), nama: w ? w.nama : '-', total: U.num(b.total), metode: b.metode, status: b.status, tgl_bayar: b.tgl_bayar, tgl_verifikasi: b.tgl_verifikasi, diverifikasi_oleh: b.diverifikasi_oleh, alasan_tolak: b.alasan_tolak, no_kwitansi: b.no_kwitansi, catatan: b.catatan, items: items, periode: periodeLabel(items.map(function (i) { return i.periode; })), ada_bukti: !!b.url_bukti, ai_status: b.ai_status || '', ai: CC.aiBacaHasil ? CC.aiBacaHasil(b.ai_hasil) : null };
   }
   function petaBayar(hid) { return { rm: CC.peta(CC.semua('Rumah', hid), 'rumah_id'), wg: CC.peta(CC.semua('Warga', hid), 'warga_id'), tg: CC.peta(CC.semua('Tagihan', hid), 'tagihan_id') }; }
 
@@ -247,6 +247,10 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
     if (w) CC.kirimKejadian(hid, 'Lunas', CC.tujuanWarga(w), { nama: w.nama, blok: CC.labelRumah(r), nominal: U.rp(b.total), periode: per, kwitansi: no, link: CC.tautan('cek?k=' + encodeURIComponent(kodeKwitansi(bb))) });
     return no;
   }
+  CC.setujuiBayar = setujui;                     /* dipakai modul AI (Logika_AI) */
+  CC.jumlahNominal = jumlah;
+  CC.periodeLabel = periodeLabel;
+  CC.cekBerkasBukti = cekBerkas;
 
   /* F-23: verifikasi 1 klik — semua-atau-tidak, aman dari klik ganda (dijalankan di dalam kunci) */
   CC.aksi('bayar.verifikasi', KEU, function (ctx, p) {
@@ -272,8 +276,10 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
     var hid = CC.perluHid(ctx), r = CC.milik('Rumah', p.rumah_id, hid), ids = [].concat(p.tagihan_ids || []);
     if (!ids.length) throw CC.galat('VALIDATION', 'Pilih tagihan yang dibayar.');
     var rows = ids.map(function (id) { var t = CC.milik('Tagihan', id, hid); if (t.rumah_id !== r.rumah_id || t.status !== 'Belum') throw CC.galat('CONFLICT', 'Tagihan ' + t.nama + ' tidak berstatus Belum Bayar.'); return t; });
-    var k = CC.namaKepala(r, wargaPerRumah(hid)), bid = U.id('BYR');
-    var b = { bayar_id: bid, housing_id: hid, rumah_id: r.rumah_id, warga_id: k ? k.warga_id : '', daftar_tagihan_id: ids.join(','), total: jumlah(rows), metode: U.str(p.metode) || 'Tunai', url_bukti: '', status: 'Menunggu', alasan_tolak: '', diverifikasi_oleh: '', tgl_bayar: U.waktu(), tgl_verifikasi: '', no_kwitansi: '', catatan: U.str(p.catatan) || 'Dicatat oleh ' + ctx.u.nama };
+    var k = CC.namaKepala(r, wargaPerRumah(hid)), bid = U.id('BYR'), urlBukti = '';
+    /* v1.1: bukti transfer yang dibaca AI oleh bendahara ikut disimpan (privat) */
+    if (cekBerkas(p.bukti, false)) { var now = U.now(); urlBukti = CC.env.simpanBerkas(p.bukti, hid, ['Bukti Bayar', String(now.getFullYear()), U.pad(now.getMonth() + 1)], { nama: bid + '_' + CC.labelRumah(r) }).ref; }
+    var b = { bayar_id: bid, housing_id: hid, rumah_id: r.rumah_id, warga_id: k ? k.warga_id : '', daftar_tagihan_id: ids.join(','), total: jumlah(rows), metode: U.str(p.metode) || 'Tunai', url_bukti: urlBukti, status: 'Menunggu', alasan_tolak: '', diverifikasi_oleh: '', tgl_bayar: U.waktu(), tgl_verifikasi: '', no_kwitansi: '', catatan: U.str(p.catatan) || 'Dicatat oleh ' + ctx.u.nama, ai_status: p.ai_hasil ? 'Dibaca AI' : '', ai_hasil: p.ai_hasil ? JSON.stringify(CC.aiRapikanHasil ? CC.aiRapikanHasil(p.ai_hasil) : {}).slice(0, 3000) : '' };
     db().insert('Pembayaran', [b]);
     var no = setujui(ctx, b, rows, ctx.u.nama);
     CC.audit(ctx, 'BAYAR_MANUAL', 'Pembayaran', bid, null, { rumah: CC.labelRumah(r), total: b.total, no_kwitansi: no });
