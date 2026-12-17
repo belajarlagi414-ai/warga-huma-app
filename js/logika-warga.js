@@ -135,6 +135,7 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
       if (akun && akun.nama !== data.nama) db().update('Pengguna', akun.user_id, { nama: data.nama });
       CC.audit(ctx, 'UBAH_WARGA', 'Warga', id, { nama: lama.nama, rumah_id: lama.rumah_id, tipe: lama.tipe }, { nama: data.nama, rumah_id: data.rumah_id, tipe: data.tipe });
     } else {
+      if (isWarga && CC.semua('Warga', hid).filter(function (x) { return x.rumah_id === r.rumah_id && U.ya(x.aktif); }).length >= 20) throw CC.galat('VALIDATION', 'Maksimal 20 anggota aktif per rumah. Hubungi pengurus.');
       id = U.id('WRG');
       data.warga_id = id; data.housing_id = hid; data.status_verifikasi = 'Terverifikasi'; data.aktif = 'Ya'; data.dibuat_pada = t;
       db().insert('Warga', [data]);
@@ -175,6 +176,21 @@ var CC = (typeof CC !== 'undefined' && CC) || {};
     CC.kirimKejadian(hid, 'Akun', CC.tujuanWarga(w), { nama: w.nama, blok: CC.labelRumah(r), status: setuju ? 'telah DISETUJUI' : 'DITOLAK', catatan: setuju ? 'Silakan masuk dengan nomor WA dan sandi Anda.' : 'Alasan: ' + U.str(p.alasan) });
     CC.audit(ctx, setuju ? 'SETUJUI_AKUN' : 'TOLAK_AKUN', 'Warga', w.warga_id, { status: 'Menunggu' }, { status: setuju ? 'Terverifikasi' : 'Ditolak', alasan: U.str(p.alasan) });
     return { pesan: setuju ? w.nama + ' disetujui.' : w.nama + ' ditolak.' };
+  }, { tulis: true });
+
+  /* v1.2: warga menghapus anggota keluarga di rumahnya sendiri (data & riwayat tetap tersimpan, akun anggota ikut nonaktif) */
+  CC.aksi('keluarga.hapus', ['warga'], function (ctx, p) {
+    var hid = CC.perluHid(ctx), ws = CC.wargaSaya(ctx, true), w = CC.milik('Warga', p.warga_id, hid);
+    if (w.rumah_id !== ws.r.rumah_id) throw CC.galat('FORBIDDEN', 'Bukan anggota rumah Anda.');
+    if (w.warga_id === ws.w.warga_id) throw CC.galat('VALIDATION', 'Anda tidak dapat menghapus data diri sendiri. Hubungi pengurus bila pindah rumah.');
+    if (!U.ya(w.aktif)) throw CC.galat('CONFLICT', 'Anggota ini sudah tidak aktif.');
+    var tgl = U.tgl(), now = U.now().getTime();
+    db().update('Warga', w.warga_id, { aktif: 'Tidak' });
+    CC.semua('RiwayatHuni', hid).filter(function (h) { return h.warga_id === w.warga_id && !h.tgl_keluar; }).forEach(function (h) { db().update('RiwayatHuni', h.id, { tgl_keluar: tgl, catatan: U.str(p.alasan) || 'Dihapus oleh anggota keluarga' }); });
+    CC.semua('Pengguna', hid).filter(function (u) { return u.warga_id === w.warga_id; }).forEach(function (u) { db().update('Pengguna', u.user_id, { aktif: 'Tidak', sesi_min: now }); });
+    var r = db().get('Rumah', w.rumah_id); if (r && r.pemilik_warga_id === w.warga_id) db().update('Rumah', r.rumah_id, { pemilik_warga_id: '' });
+    CC.audit(ctx, 'HAPUS_ANGGOTA_KELUARGA', 'Warga', w.warga_id, { nama: w.nama, hubungan: w.hubungan_keluarga }, { aktif: 'Tidak', alasan: U.str(p.alasan) });
+    return { pesan: w.nama + ' dihapus dari daftar anggota keluarga.' };
   }, { tulis: true });
 
   /* F-12: pindah/keluar penghuni → RiwayatHuni ditutup, akun dinonaktifkan otomatis */

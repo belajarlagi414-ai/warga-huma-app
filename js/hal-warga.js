@@ -122,7 +122,7 @@
 
   WH.formWarga = function (w, o) {
     o = o || {}; var baru = !w.warga_id, admin = !o.mandiri && kelola();
-    UI.dialog({ judul: baru ? 'Tambah warga' : 'Ubah ' + w.nama, sub: w.rumah ? 'Blok ' + w.rumah : '',
+    UI.dialog({ judul: baru ? (o.mandiri ? 'Tambah anggota keluarga' : 'Tambah warga') : 'Ubah ' + w.nama, sub: w.rumah ? 'Blok ' + w.rumah : '',
       isi: '<form><div class="form-grid">' + K.isian({ nama: 'nama', label: 'Nama lengkap', nilai: w.nama, wajib: true, penuh: true }) +
         K.isian({ nama: 'hubungan_keluarga', label: 'Hubungan keluarga', jenis: 'select', opsi: ['Kepala Keluarga', 'Istri', 'Suami', 'Anak', 'Orang Tua', 'Anggota Keluarga', 'Asisten Rumah Tangga'], nilai: w.hubungan_keluarga || 'Anggota Keluarga' }) +
         K.isian({ nama: 'tipe', label: 'Status', jenis: 'select', opsi: ['Pemilik', 'Penyewa'], nilai: w.tipe || 'Pemilik' }) +

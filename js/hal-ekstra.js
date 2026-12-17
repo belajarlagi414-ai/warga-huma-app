@@ -212,4 +212,36 @@
     ctx.aksi('unduh-pdf', function () { eksporTabel('pdf', { nama: 'warga-belum-ganti-sandi', judul: 'Warga yang belum mengganti sandi awal', kolom: kol, rows: rows }); });
     pasangFilter(ctx, st);
   }
+  /* ===================== v1.2: Keluarga Saya (warga) ===================== */
+  Router.daftar('keluarga', {
+    judul: 'Keluarga Saya', kerangka: 'kartu',
+    muat: function () { return Sesi.me && Sesi.me.rumah_id ? [['rumah.detail', { rumah_id: Sesi.me.rumah_id }]] : []; },
+    fab: function () { return { ikon: 'plus', label: 'Tambah anggota', aksi: function () { $('[data-aksi=tambah-anggota]') && $('[data-aksi=tambah-anggota]').click(); } }; },
+    render: function (ctx) {
+      var me = Sesi.me;
+      if (!me.rumah_id) { ctx.el.innerHTML = K.kepala('Keluarga Saya', '') + '<div class="kartu">' + K.kosong('users', 'Akun belum terhubung ke rumah', 'Hubungi pengurus perumahan agar akun Anda dihubungkan ke data rumah.') + '</div>'; return; }
+      return Q('rumah.detail', { rumah_id: me.rumah_id }).then(function (r) {
+        if (ctx.basi()) return;
+        var tipeAwal = r.rumah.status_huni === 'Sewa' ? 'Penyewa' : 'Pemilik';
+        var kartu = function (w) {
+          var saya = w.warga_id === me.warga_id;
+          var info = [w.no_wa ? ikon('phone', 'k') + ' ' + esc(w.no_wa) : '', w.email ? esc(w.email) : '', w.nik_kk ? 'NIK/KK ' + esc(w.nik_kk) : ''].filter(Boolean).join(' · ');
+          return '<div class="kartu rapat tumpuk"><div class="baris" style="gap:12px;align-items:flex-start">' + K.avatar(w.nama) + '<div style="flex:1;min-width:0"><b>' + esc(w.nama) + '</b>' + (saya ? ' <span class="chip gelap">Anda</span>' : '') +
+            '<div class="redup kecil">' + esc(w.hubungan_keluarga || 'Anggota Keluarga') + ' · ' + esc(w.tipe || '') + '</div>' + (info ? '<div class="redup kecil" style="overflow-wrap:anywhere;margin-top:4px">' + info + '</div>' : '') + '</div></div>' +
+            '<div class="baris wrap" style="gap:6px"><button class="btn kecil" data-aksi="ubah-anggota" data-id="' + esc(w.warga_id) + '">' + ikon('edit', 'k') + ' Ubah</button>' + (saya ? '' : '<button class="btn kecil hantu merah" data-aksi="hapus-anggota" data-id="' + esc(w.warga_id) + '">' + ikon('trash', 'k') + ' Hapus</button>') + '</div></div>';
+        };
+        ctx.el.innerHTML = K.kepala('Keluarga Saya', 'Anggota keluarga yang tinggal di Blok ' + r.label + '. Data ini dipakai pengurus untuk administrasi dan keadaan darurat.', '<button class="btn utama" data-aksi="tambah-anggota">' + ikon('plus') + ' Tambah Anggota</button>') +
+          '<div class="grid-kpi" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">' + [['Anggota aktif', r.warga.length], ['Rumah', 'Blok ' + r.label], ['Status rumah', r.rumah.status_huni === 'Sewa' ? 'Disewakan' : 'Dihuni pemilik']].map(function (x) { return '<div class="kartu rapat"><small class="redup">' + x[0] + '</small><div style="font-size:22px;font-weight:600;margin-top:4px">' + esc(x[1]) + '</div></div>'; }).join('') + '</div>' +
+          (r.warga.length ? '<div class="grid-auto" style="grid-template-columns:repeat(auto-fill,minmax(280px,1fr))">' + r.warga.map(kartu).join('') + '</div>' : '<div class="kartu">' + K.kosong('users', 'Belum ada anggota keluarga', 'Tambahkan pasangan, anak, orang tua, atau penghuni lain di rumah Anda.', '<button class="btn utama" data-aksi="tambah-anggota">' + ikon('plus') + ' Tambah Anggota</button>') + '</div>') +
+          '<div class="catatan info" style="margin-top:16px">' + ikon('info') + '<span>Anggota baru langsung tercatat di data warga perumahan. Akun login untuk anggota keluarga dibuatkan oleh pengurus bila diperlukan.</span></div>';
+        ctx.aksi('tambah-anggota', function () { WH.formWarga({ rumah_id: me.rumah_id, rumah: r.label, tipe: tipeAwal }, { mandiri: true }); });
+        ctx.aksi('ubah-anggota', function (t) { var w = r.warga.filter(function (x) { return x.warga_id === t.getAttribute('data-id'); })[0]; if (!w) return; w.rumah_id = me.rumah_id; w.rumah = r.label; WH.formWarga(w, { mandiri: true }); });
+        ctx.aksi('hapus-anggota', function (t) {
+          var w = r.warga.filter(function (x) { return x.warga_id === t.getAttribute('data-id'); })[0]; if (!w) return;
+          UI.konfirmasi('Hapus ' + esc(w.nama) + '?', 'Anggota ini tidak lagi tercatat tinggal di rumah Anda. Riwayatnya tetap tersimpan, dan akun login-nya (bila ada) dinonaktifkan.', { alasan: 'Alasan (mis. pindah, menikah, meninggal dunia)', ya: 'Hapus', bahaya: true })
+            .then(function (a) { if (a) T('keluarga.hapus', { warga_id: w.warga_id, alasan: a }).then(function (x) { UI.toast(x.pesan); Router.muatUlang(true); }, UI.galat); });
+        });
+      });
+    }
+  });
 })(window);

@@ -8,7 +8,7 @@
    ===================================================================== */
 var CC = (typeof CC !== 'undefined' && CC) || {};
 CC.A = CC.A || {};
-CC.VERSI = '1.1.0';
+CC.VERSI = '1.3.0';
 /* Muat semua modul (dipanggil adaptor server/demo sebelum aksi pertama) */
 CC.muatModul = function () { if (CC._dimuat) return; CC._dimuat = true; (CC._modul || []).forEach(function (fn) { fn(); }); };
 CC.APP = 'WargaHuma';
@@ -289,10 +289,16 @@ CC.aksi('auth.rumahPublik', null, function (ctx, p) {
 }, { publik: true });
 
 CC.aksi('auth.daftar', null, function (ctx, p) {
-  CC.wajib(p, ['housing_id', 'rumah_id', 'nama', 'no_wa', 'sandi', 'tipe']);
+  var manual = p.rumah_id === '__manual__';   // v1.3: rumah tidak ada di daftar -> warga mengetik blok & nomor
+  CC.wajib(p, ['housing_id', 'rumah_id', 'nama', 'no_wa', 'sandi', 'tipe'].concat(manual ? ['blok_manual', 'nomor_manual'] : []));
   var hid = U.str(p.housing_id), ph = db_().get('Perumahan', hid);
   if (!ph || ph.status === 'Nonaktif') throw CC.galat('VALIDATION', 'Perumahan tidak ditemukan.');
-  var rumah = CC.milik('Rumah', p.rumah_id, hid);
+  var rumah, blokM, nomorM;
+  if (manual) {
+    blokM = U.str(p.blok_manual).replace(/^blok\s*/i, '').toUpperCase(); nomorM = U.str(p.nomor_manual).replace(/^no\.?\s*/i, '');
+    if (!/^[A-Z0-9][A-Z0-9 .\/-]{0,9}$/.test(blokM)) throw CC.galat('VALIDATION', 'Blok tidak valid.', { blok_manual: 'Contoh: A, B2, C-1 (maks. 10 karakter)' });
+    if (!/^[A-Za-z0-9][A-Za-z0-9 .\/-]{0,9}$/.test(nomorM)) throw CC.galat('VALIDATION', 'Nomor rumah tidak valid.', { nomor_manual: 'Contoh: 12, 7A (maks. 10 karakter)' });
+  } else rumah = CC.milik('Rumah', p.rumah_id, hid);
   var no = U.hp62(p.no_wa);
   if (!U.hpValid(no)) throw CC.galat('VALIDATION', 'Nomor WhatsApp tidak valid.', { no_wa: 'Gunakan format 08xx atau 628xx' });
   if (p.email && !U.emailValid(p.email)) throw CC.galat('VALIDATION', 'Email tidak valid.', { email: 'Format email salah' });
@@ -300,6 +306,13 @@ CC.aksi('auth.daftar', null, function (ctx, p) {
   if (p.nik_kk && !/^\d{16}$/.test(String(p.nik_kk))) throw CC.galat('VALIDATION', 'NIK/KK harus 16 digit angka.', { nik_kk: '16 digit' });
   if (cariPengguna_(no)) throw CC.galat('VALIDATION', 'Nomor WhatsApp ini sudah terdaftar. Silakan masuk atau gunakan Lupa sandi.', { no_wa: 'Sudah terdaftar' });
   var t = U.waktu(), wid = U.id('WRG'), salt = CC.env.salt();
+  if (manual) {   // pakai rumah yang sudah ada bila blok & nomor sama; bila belum ada, buat baru dan tandai untuk dicek pengurus
+    rumah = CC.semua('Rumah', hid).filter(function (r) { return String(r.blok).toUpperCase() === blokM && String(r.nomor).toUpperCase() === nomorM.toUpperCase(); })[0];
+    if (!rumah) {
+      rumah = { rumah_id: U.id('RMH'), housing_id: hid, blok: blokM, nomor: nomorM, tipe: '', status_huni: 'Kosong', pemilik_warga_id: '', catatan: 'Diketik warga saat daftar mandiri (' + U.str(p.nama) + ') - mohon dicek pengurus', dibuat_pada: t };
+      db_().insert('Rumah', [rumah]);
+    }
+  }
   db_().insert('Warga', [{ warga_id: wid, housing_id: hid, rumah_id: rumah.rumah_id, nama: U.str(p.nama), nik_kk: U.str(p.nik_kk), hubungan_keluarga: U.str(p.hubungan_keluarga) || 'Kepala Keluarga', no_wa: no, email: U.str(p.email).toLowerCase(), tipe: p.tipe === 'Penyewa' ? 'Penyewa' : 'Pemilik', kontak_darurat: U.str(p.kontak_darurat), status_verifikasi: 'Menunggu', opt_out_wa: 'Tidak', aktif: 'Ya', dibuat_pada: t }]);
   db_().insert('Pengguna', [{ user_id: U.id('USR'), housing_id: hid, warga_id: wid, nama: U.str(p.nama), login: no, hash_sandi: CC.env.hashSandi(p.sandi, salt), salt: salt, peran: 'warga', aktif: 'Tidak', login_terakhir: '', sesi_min: '', gagal_login: 0, kunci_sampai: '', dibuat_pada: t }]);
   return { pesan: 'Pendaftaran terkirim. Akun aktif setelah diverifikasi pengurus ' + ph.nama + '.' };
@@ -364,6 +377,7 @@ CC.MENU = [
   { id: 'kolektif', label: 'Daftar Warga Kolektif', ikon: 'user-plus', grup: 'MENU', roles: ['superadmin', 'admin'] },
   { id: 'keuangan', label: 'Keuangan', ikon: 'wallet', grup: 'MENU', roles: ['superadmin', 'admin', 'bendahara', 'sekretaris'] },
   { id: 'tagihan', label: 'Tagihan & Bayar', ikon: 'receipt', grup: 'MENU', roles: ['warga'] },
+  { id: 'keluarga', label: 'Keluarga Saya', ikon: 'users', grup: 'MENU', roles: ['warga'] },
   { id: 'kegiatan', label: 'Kegiatan & Dokumen', ikon: 'calendar', grup: 'MENU', roles: ['superadmin', 'admin', 'bendahara', 'sekretaris', 'warga'] },
   { id: 'berita', label: 'Berita & Dokumentasi', ikon: 'news', grup: 'MENU', roles: SEMUA_ },
   { id: 'pengumuman', label: 'Pengumuman', ikon: 'megaphone', grup: 'MENU', roles: SEMUA_ },

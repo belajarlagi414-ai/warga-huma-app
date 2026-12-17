@@ -110,7 +110,9 @@
       var w = $('#form-auth');
       w.innerHTML = '<form class="tumpuk" id="f-daftar" novalidate><div><h2>Daftar sebagai warga</h2><p class="redup" style="margin-top:4px">Isi data sesuai Kartu Keluarga. Pengurus akan memverifikasi akun Anda.</p></div>' +
         '<div class="form-grid">' + K.isian({ nama: 'housing_id', label: 'Perumahan', jenis: 'select', opsi: [{ v: '', l: 'Memuat…' }], wajib: true, penuh: true }) +
-        K.isian({ nama: 'rumah_id', label: 'Blok & nomor rumah', jenis: 'select', opsi: [{ v: '', l: 'Pilih perumahan dulu' }], wajib: true, penuh: true }) +
+        K.isian({ nama: 'rumah_id', label: 'Blok & nomor rumah', jenis: 'select', opsi: [{ v: '', l: 'Pilih perumahan dulu' }], wajib: true, penuh: true, bantu: 'Rumah tidak ada di daftar? Pilih "Ketik manual" di paling bawah.' }) +
+        '<div class="penuh form-grid" data-manual hidden>' + K.isian({ nama: 'blok_manual', label: 'Blok', wajib: true, placeholder: 'mis. A', attr: 'maxlength="10" autocapitalize="characters"' }) +
+        K.isian({ nama: 'nomor_manual', label: 'Nomor rumah', wajib: true, placeholder: 'mis. 12', attr: 'maxlength="10"' }) + '</div>' +
         K.isian({ nama: 'nama', label: 'Nama lengkap', wajib: true, penuh: true, attr: 'autocomplete="name"' }) +
         K.isian({ nama: 'no_wa', label: 'Nomor WhatsApp', placeholder: '08xxxxxxxxxx', wajib: true, attr: 'inputmode="tel" autocomplete="tel"' }) +
         K.isian({ nama: 'email', label: 'Email (opsional)', jenis: 'email', attr: 'autocomplete="email"' }) +
@@ -127,7 +129,12 @@
       selH.onchange = function () {
         selR.innerHTML = '<option value="">Memuat…</option>';
         if (!selH.value) return;
-        T('auth.rumahPublik', { housing_id: selH.value }).then(function (l) { selR.innerHTML = '<option value="">Pilih rumah</option>' + l.map(function (r) { return '<option value="' + esc(r.rumah_id) + '">Blok ' + esc(r.blok + '-' + r.nomor) + '</option>'; }).join(''); }, UI.galat);
+        T('auth.rumahPublik', { housing_id: selH.value }).then(function (l) { selR.innerHTML = '<option value="">Pilih rumah</option>' + l.map(function (r) { return '<option value="' + esc(r.rumah_id) + '">Blok ' + esc(r.blok + '-' + r.nomor) + '</option>'; }).join('') + '<option value="__manual__">✎ Tidak ada di daftar — ketik manual</option>'; selR.onchange(); }, UI.galat);
+      };
+      selR.onchange = function () {   // v1.3: tampilkan isian Blok & Nomor bila memilih ketik manual
+        var m = selR.value === '__manual__', box = $('[data-manual]', f);
+        box.hidden = !m; $$('input', box).forEach(function (i) { i.required = m; });
+        if (m) $('[name=blok_manual]', f).focus();
       };
       f.addEventListener('submit', function (e) {
         e.preventDefault(); var btn = $('[type=submit]', f), v = ambilForm(f);
@@ -212,7 +219,7 @@
       var ada = (b.notif || []).length > 0; $$('#lonceng .titik, #lonceng-hp .titik').forEach(function (t) { t.hidden = !ada; });
       /* navigasi bawah HP: 5 ikon sesuai peran */
       var nav;
-      if (me.peran === 'warga') nav = [['dashboard', 'home', 'Beranda'], ['tagihan', 'receipt', 'Tagihan'], ['tagihan?tab=bayar', 'scan', 'Bayar'], ['pengumuman', 'megaphone', 'Pengumuman'], ['akun', 'user', 'Akun']];
+      if (me.peran === 'warga') nav = [['dashboard', 'home', 'Beranda'], ['tagihan', 'receipt', 'Tagihan'], ['tagihan?tab=bayar', 'scan', 'Bayar'], ['keluarga', 'users', 'Keluarga'], ['#menu', 'menu', 'Lainnya']];
       else if (me.peran === 'petugas') nav = [['aspirasi', 'message', 'Laporan'], ['pengumuman', 'megaphone', 'Pengumuman'], ['akun', 'user', 'Akun']];
       else nav = [['dashboard', 'home', 'Beranda'], ['warga', 'users', 'Warga'], [me.peran === 'sekretaris' ? 'keuangan?tab=kas' : 'keuangan', me.peran === 'sekretaris' ? 'wallet' : 'scan', me.peran === 'sekretaris' ? 'Kas' : 'Tagihan'], ['pengumuman', 'megaphone', 'Info'], ['#menu', 'menu', 'Lainnya']];
       $('#bottomnav').style.gridTemplateColumns = 'repeat(' + nav.length + ',1fr)';
